@@ -136,6 +136,12 @@ The CI workflow (`.github/workflows/test-windows-game.yml`) does the following f
 
 Tests automatically assert zero GPU validation errors and warnings after each test run. The Vulkan validation layer (Khronos) and D3D12 debug layer are enabled when running in debug mode.
 
+Requirements:
+
+- **Vulkan**: the [Vulkan SDK](https://vulkan.lunarg.com/), 1.4.370 or later for GPU-assisted validation (`STRIDE_VULKAN_GPU_VALIDATION=1`)
+- **Direct3D 11**: the Windows optional feature "Graphics Tools"
+- **Direct3D 12**: nothing to install, the build copies the debug layer
+
 If a test triggers a known false positive from the validation layer, you can suppress it with the `[AllowGpuValidationError]` attribute:
 
 ```csharp

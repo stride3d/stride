@@ -103,22 +103,21 @@ namespace Stride.Graphics
             // Code is inspired from https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html (good code example)
             // except we start the loop from vkQueueSubmit+vkQueuePresent and then proceed with preparing next frame resources
 
-            lock (GraphicsDevice.QueueLock)
+            var queue = GraphicsDevice.GraphicsQueue;
+            lock (queue.Lock)
             {
-                // Signal semaphore (that we will wait on during present for GPU=>GPU sync, to make sure all previous command buffers have been executed)
+                // Signal the semaphore the present waits on. Its signal follows every command submitted before on the
+                // queue, so the batch needs no wait.
                 var submitSemaphore = submitSemaphores[currentBufferIndex];
-                var waitInfo = GraphicsDevice.SemaphoreSubmit(GraphicsDevice.FrameFence.Semaphore, GraphicsDevice.FrameFence.LastSignaledValue);
                 var signalInfo = GraphicsDevice.SemaphoreSubmit(submitSemaphore);
                 var submitInfo = new VkSubmitInfo2
                 {
                     sType = VkStructureType.SubmitInfo2,
-                    waitSemaphoreInfoCount = 1,
-                    pWaitSemaphoreInfos = &waitInfo,
                     signalSemaphoreInfoCount = 1,
                     pSignalSemaphoreInfos = &signalInfo,
                 };
 
-                GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkQueueSubmit2(GraphicsDevice.NativeCommandQueue, 1, &submitInfo, frameFences[currentFrameIndex]));
+                queue.Submit(submitInfo, frameFences[currentFrameIndex]);
 
                 var currentBufferIndexCopy = currentBufferIndex;
                 var swapChainCopy = swapChain;
@@ -133,7 +132,7 @@ namespace Stride.Graphics
                 };
 
                 // Present
-                var presentResult = GraphicsDevice.NativeDeviceApi.vkQueuePresentKHR(GraphicsDevice.NativeCommandQueue, &presentInfo);
+                var presentResult = GraphicsDevice.NativeDeviceApi.vkQueuePresentKHR(queue.NativeQueue, &presentInfo);
                 if (presentResult == VkResult.ErrorOutOfDateKHR || presentResult == VkResult.SuboptimalKHR || presentResult == VkResult.ErrorSurfaceLostKHR
                     || presentResult == VkResult.ErrorFullScreenExclusiveModeLostEXT)
                 {
@@ -208,7 +207,7 @@ namespace Stride.Graphics
             backBuffer.NativePipelineStageMask = VkPipelineStageFlags.TopOfPipe;
             backBuffer.LayoutTracker.Set(uint.MaxValue, BarrierLayout.Undefined);
 
-            lock (GraphicsDevice.QueueLock)
+            lock (GraphicsDevice.GraphicsQueue.Lock)
             {
                 // The layouts the submissions left belong to the previous image
                 backBuffer.SubmittedLayouts = default;
@@ -223,7 +222,7 @@ namespace Stride.Graphics
                     pWaitSemaphoreInfos = &waitInfo,
                 };
 
-                GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkQueueSubmit2(GraphicsDevice.NativeCommandQueue, 1, &submitInfo, VkFence.Null));
+                GraphicsDevice.GraphicsQueue.Submit(submitInfo, VkFence.Null);
             }
         }
 
@@ -516,6 +515,8 @@ namespace Stride.Graphics
                     VkFormat.B8G8R8A8Unorm => VkFormat.R8G8B8A8Unorm,
                     VkFormat.R8G8B8A8Srgb => VkFormat.B8G8R8A8Srgb,
                     VkFormat.B8G8R8A8Srgb => VkFormat.R8G8B8A8Srgb,
+                    VkFormat.A2B10G10R10UnormPack32 => VkFormat.A2R10G10B10UnormPack32,
+                    VkFormat.A2R10G10B10UnormPack32 => VkFormat.A2B10G10R10UnormPack32,
                     _ => backBufferFormat,
                 };
                 backBufferFormat = surfaceFormats.ToArray().Any(x => x.format == swappedFormat)
@@ -644,7 +645,11 @@ namespace Stride.Graphics
 
             var swapchainCreateInfoPointer = (IntPtr)(&swapchainCreateInfo);
             var newSwapChain = VkSwapchainKHR.Null;
-            RunOnLayerThread(() => GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkCreateSwapchainKHR((VkSwapchainCreateInfoKHR*)swapchainCreateInfoPointer, null, out newSwapChain)));
+            RunOnLayerThread(() =>
+            {
+                lock (GraphicsAdapterFactory.LoaderLock)
+                    GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkCreateSwapchainKHR((VkSwapchainCreateInfoKHR*)swapchainCreateInfoPointer, null, out newSwapChain));
+            });
 
             DestroySwapchain();
 
@@ -766,8 +771,7 @@ namespace Stride.Graphics
                 Flags = TextureFlags.RenderTarget,
                 Format = Description.BackBufferFormat,
                 MipLevelCount = 1,
-                MultisampleCount = MultisampleCount.None,
-                Usage = GraphicsResourceUsage.Default
+                MultisampleCount = MultisampleCount.None
             };
             backBuffer.InitializeWithoutResources(backBufferDescription);
 

@@ -1,0 +1,9 @@
+<!-- The sample's own tests: the template leaves them out (ExcludeFolders) -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Demo.Game\Demo.Game.csproj" />
+  </ItemGroup>
+</Project>

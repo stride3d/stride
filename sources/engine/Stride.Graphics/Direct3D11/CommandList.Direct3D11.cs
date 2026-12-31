@@ -4,12 +4,14 @@
 #if STRIDE_GRAPHICS_API_DIRECT3D11
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 
 using Silk.NET.Core.Native;
 using Silk.NET.DXGI;
 using Silk.NET.Direct3D11;
 
+using Stride.Core;
 using Stride.Core.Mathematics;
 using Stride.Core.UnsafeExtensions;
 using Stride.Shaders;
@@ -20,6 +22,8 @@ using D3D11Box = Silk.NET.Direct3D11.Box;
 
 using static System.Runtime.CompilerServices.Unsafe;
 using static Stride.Graphics.ComPtrHelpers;
+
+using System.Numerics;
 
 namespace Stride.Graphics
 {
@@ -33,6 +37,9 @@ namespace Stride.Graphics
 
         private ID3D11DeviceContext* nativeDeviceContext;
         private ID3DUserDefinedAnnotation* nativeDeviceProfiler;
+
+        // The Buffers with transient allocations not copied to them yet
+        private readonly List<TransientBuffer> pendingTransientBuffers = [];
 
         private readonly ComPtr<ID3D11RenderTargetView>[] currentRenderTargetViews = new ComPtr<ID3D11RenderTargetView>[SimultaneousRenderTargetCount];
         private int currentRenderTargetViewsActiveCount = 0;
@@ -143,6 +150,8 @@ namespace Stride.Graphics
         /// <inheritdoc/>
         protected internal override void OnDestroyed(bool immediately = false)
         {
+            RetireTransientBuffers();
+
             // Forget the native device context, as it will be released by the Graphics Device
             UnsetNativeDeviceChild();
 
@@ -168,12 +177,16 @@ namespace Stride.Graphics
         ///   Closes and executes the Command List.
         /// </summary>
         /// <remarks>
-        ///   This flushes the immediate context, so that a frame with no swap-chain <c>Present</c> (headless) reaches the GPU too.
+        ///   This signals the fence of the sync point and flushes the immediate context, so that a frame with no swap-chain
+        ///   <c>Present</c> (headless) reaches the GPU too. Then it maps the read-back copies the GPU has run.
         /// </remarks>
-        public partial void Flush()
+        public partial GpuSyncPoint Flush()
         {
             AddDrawsToFrameCounters();
+            var syncPoint = GraphicsDevice.SignalGraphics();
             nativeDeviceContext->Flush();
+            GraphicsDevice.MapCompletedReadbacks();
+            return syncPoint;
         }
 
         /// <summary>
@@ -570,6 +583,46 @@ namespace Stride.Graphics
         }
 
         /// <summary>
+        ///   Copies the transient allocations the CPU wrote to their Buffers, before a command may read them.
+        /// </summary>
+        /// <remarks>
+        ///   A Buffer is mapped only during the copy: the GPU can't read a mapped Buffer.
+        /// </remarks>
+        private void UploadTransientBuffers()
+        {
+            if (pendingTransientBuffers.Count == 0)
+                return;
+
+            foreach (var buffer in pendingTransientBuffers)
+            {
+                var start = buffer.UploadedSize;
+                var end = buffer.AllocatedSize;
+                if (end == start)
+                    continue;
+
+                Upload(buffer.Buffer);
+                if (buffer.Buffer.TransientIndexBuffer is { } indexBuffer)
+                    Upload(indexBuffer);
+                buffer.UploadedSize = end;
+
+                void Upload(Buffer target)
+                {
+                    // The first copy of a frame discards: the GPU may still read what earlier frames wrote. Then no
+                    // overwrite, so that the commands already recorded in the frame keep reading their data
+                    var mapType = start == 0 ? Map.WriteDiscard : Map.WriteNoOverwrite;
+                    MappedSubresource mapped = default;
+                    HResult result = nativeDeviceContext->Map(target.NativeResource, Subresource: 0, mapType, MapFlags: 0, ref mapped);
+                    if (result.IsFailure)
+                        result.Throw();
+
+                    MemoryUtilities.CopyWithAlignmentFallback((byte*) mapped.PData + start, buffer.Memory + start, (uint) (end - start));
+                    nativeDeviceContext->Unmap(target.NativeResource, Subresource: 0);
+                }
+            }
+            pendingTransientBuffers.Clear();
+        }
+
+        /// <summary>
         ///   Prepares the Command List for a subsequent draw command.
         /// </summary>
         /// <remarks>
@@ -578,6 +631,7 @@ namespace Stride.Graphics
         private void PrepareDraw(bool isDispatch = false)
         {
             RecordDebugCounter(isDispatch ? DebugCounterKind.Dispatch : DebugCounterKind.Draw);
+            UploadTransientBuffers();
             SetViewportImpl();
         }
 
@@ -657,6 +711,7 @@ namespace Stride.Graphics
         /// </param>
         public void SetVertexBuffer(int index, Buffer buffer, int offset, int stride)
         {
+            UploadTransientBuffers();
             var nativeVertexBuffer = buffer?.NativeBuffer ?? default;
 
             nativeDeviceContext->IASetVertexBuffers((uint) index, NumBuffers: 1, ref nativeVertexBuffer, (uint*) &stride, (uint*) &offset);
@@ -674,8 +729,10 @@ namespace Stride.Graphics
         /// </param>
         public void SetIndexBuffer(Buffer buffer, int offset, bool is32bits)
         {
+            UploadTransientBuffers();
             var indexFormat = is32bits ? Format.FormatR32Uint : Format.FormatR16Uint;
 
+            buffer = buffer?.TransientIndexBuffer ?? buffer;
             var nativeIndexBuffer = buffer?.NativeBuffer ?? default;
 
             NativeDeviceContext.IASetIndexBuffer(nativeIndexBuffer, indexFormat, (uint) offset);
@@ -809,7 +866,7 @@ namespace Stride.Graphics
         ///   making shader resources available for rendering operations.
         /// </summary>
         /// <param name="index">
-        ///   The starting slot where the Descriptor Sets will be bound. This is not used in the Direct3D 11 implementation.
+        ///   The index of the first set that <paramref name="descriptorSets"/> binds. Only <c>0</c> is supported for now.
         /// </param>
         /// <param name="descriptorSets">
         ///   An array of Descriptor Sets containing resource bindings (such as Textures, Samplers, and Constant Buffers)
@@ -817,6 +874,9 @@ namespace Stride.Graphics
         /// </param>
         public void SetDescriptorSets(int index, DescriptorSet[] descriptorSets)
         {
+            if (index != 0)
+                throw new NotImplementedException("Only the Descriptor Set index 0 is supported for now.");
+
             currentPipelineState?.ResourceBinder.BindResources(this, descriptorSets);
         }
 
@@ -1212,23 +1272,6 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Copies the data from a Graphics Resource to another.
-        ///   Views are ignored and the full underlying data is copied.
-        /// </summary>
-        /// <param name="source">The source Graphics Resource.</param>
-        /// <param name="destination">The destination Graphics Resource.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentNullException"><paramref name="destination"/> is <see langword="null"/>.</exception>
-        public void Copy(GraphicsResource source, GraphicsResource destination)
-        {
-            ArgumentNullException.ThrowIfNull(source);
-            ArgumentNullException.ThrowIfNull(destination);
-            RecordDebugCounter(DebugCounterKind.Copy);
-
-            nativeDeviceContext->CopyResource(destination.NativeResource, source.NativeResource);
-        }
-
-        /// <summary>
         ///   Copies the data from a multi-sampled Texture (which is resolved) to another Texture.
         /// </summary>
         /// <param name="sourceMultiSampledTexture">The source multi-sampled Texture.</param>
@@ -1299,78 +1342,155 @@ namespace Stride.Graphics
                                                     (Format)(format == PixelFormat.None ? destinationTexture.Format : format));
         }
 
-        /// <summary>
-        ///   Copies a region from a source Graphics Resource to a destination Graphics Resource.
-        /// </summary>
-        /// <param name="source">The source Graphics Resource to copy from.</param>
-        /// <param name="sourceSubResourceIndex">The index of the sub-resource of <paramref name="source"/> to copy from.</param>
-        /// <param name="sourceRegion">
-        ///   <para>
-        ///     An optional <see cref="ResourceRegion"/> that defines the source sub-resource to copy from.
-        ///     Specify <see langword="null"/> the entire source sub-resource is copied.
-        ///   </para>
-        ///   <para>
-        ///     An empty region makes this method to not perform a copy operation.
-        ///     It is considered empty if the top value is greater than or equal to the bottom value,
-        ///     or the left value is greater than or equal to the right value, or the front value is greater than or equal to the back value.
-        ///   </para>
-        /// </param>
-        /// <param name="destination">The destination Graphics Resource to copy to.</param>
-        /// <param name="destinationSubResourceIndex">The index of the sub-resource of <paramref name="destination"/> to copy to.</param>
-        /// <param name="dstX">The X-coordinate of the upper left corner of the destination region.</param>
-        /// <param name="dstY">The Y-coordinate of the upper left corner of the destination region. For a 1D sub-resource, this must be zero.</param>
-        /// <param name="dstZ">The Z-coordinate of the upper left corner of the destination region. For a 1D or 2D sub-resource, this must be zero.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentNullException"><paramref name="destination"/> is <see langword="null"/>.</exception>
-        /// <remarks>
-        ///   <para>
-        ///     The <paramref name="sourceRegion"/> must be within the size of the source resource.
-        ///     The destination offsets, (<paramref name="dstX"/>, <paramref name="dstY"/>, and <paramref name="dstZ"/>),
-        ///     allow the source region to be offset when writing into the destination resource;
-        ///     however, the dimensions of the source region and the offsets must be within the size of the resource.
-        ///   </para>
-        ///   <para>
-        ///     If the resources are Buffers, all coordinates are in bytes; if the resources are Textures, all coordinates are in texels.
-        ///   </para>
-        ///   <para>
-        ///     <see cref="CopyRegion"/> performs the copy on the GPU (similar to a <c>memcpy</c> by the CPU). As a consequence,
-        ///     the source and destination resources:
-        ///     <list type="bullet">
-        ///       <item>Must be different sub-resources (although they can be from the same Graphics Resource).</item>
-        ///       <item>Must be the same type.</item>
-        ///       <item>
-        ///         Must have compatible formats (identical or from the same type group). For example, a <see cref="PixelFormat.R32G32B32_Float"/> Texture
-        ///         can be copied to a <see cref="PixelFormat.R32G32B32_UInt"/> Texture since both of these formats are in the
-        ///         <see cref="PixelFormat.R32G32B32_Typeless"/> group.
-        ///       </item>
-        ///       <item>May not be currently mapped with <see cref="MapSubResource(GraphicsResource, int, MapMode, bool, int, int)"/>.</item>
-        ///     </list>
-        ///   </para>
-        ///   <para>
-        ///     <see cref="CopyRegion"/> only supports copy; it doesn't support any stretch, color key, or blend.
-        ///   </para>
-        /// </remarks>
-        public void CopyRegion(GraphicsResource source, int sourceSubResourceIndex, ResourceRegion? sourceRegion,
-                               GraphicsResource destination, int destinationSubResourceIndex, int dstX = 0, int dstY = 0, int dstZ = 0)
+        private partial void CopyBufferImpl(Buffer source, long sourceOffset, Buffer destination, long destinationOffset, long size)
         {
-            ArgumentNullException.ThrowIfNull(source);
-            ArgumentNullException.ThrowIfNull(destination);
-            RecordDebugCounter(DebugCounterKind.Copy);
+            UploadTransientBuffers();
+            PrepareBufferForCopy(source);
+            PrepareBufferForCopy(destination);
 
-            if (sourceRegion is ResourceRegion srcResourceRegion)
+            var sourceBox = new D3D11Box { Left = (uint) sourceOffset, Right = (uint) (sourceOffset + size), Top = 0, Bottom = 1, Front = 0, Back = 1 };
+            nativeDeviceContext->CopySubresourceRegion(destination.NativeResource, DstSubresource: 0, (uint) destinationOffset, DstY: 0, DstZ: 0,
+                                                       source.NativeResource, SrcSubresource: 0, in sourceBox);
+
+            if (destination.CpuAccess == CpuAccess.Read)
+                GraphicsDevice.TrackGpuWrite(destination);
+        }
+
+        private partial void CopyWholeTextureImpl(Texture source, Texture destination)
+        {
+            UploadTransientBuffers();
+            nativeDeviceContext->CopyResource(destination.NativeResource, source.NativeResource);
+        }
+
+        private partial void CopyTextureImpl(Texture source, int sourceSubresource, ResourceRegion? sourceRegion, Texture destination, int destinationSubresource, int x, int y, int z)
+        {
+            UploadTransientBuffers();
+
+            if (sourceRegion is ResourceRegion region)
             {
-                // NOTE: We assume the same layout and size as D3D11_BOX
+                // ResourceRegion has the layout of D3D11_BOX
                 Debug.Assert(sizeof(D3D11Box) == sizeof(ResourceRegion));
-                var sourceBox = srcResourceRegion.BitCast<ResourceRegion, D3D11Box>();
-
-                nativeDeviceContext->CopySubresourceRegion(destination.NativeResource, (uint) destinationSubResourceIndex, (uint) dstX, (uint) dstY, (uint) dstZ,
-                                                           source.NativeResource, (uint) sourceSubResourceIndex, in sourceBox);
+                var sourceBox = region.BitCast<ResourceRegion, D3D11Box>();
+                nativeDeviceContext->CopySubresourceRegion(destination.NativeResource, (uint) destinationSubresource, (uint) x, (uint) y, (uint) z,
+                                                           source.NativeResource, (uint) sourceSubresource, in sourceBox);
             }
             else
             {
-                nativeDeviceContext->CopySubresourceRegion(destination.NativeResource, (uint) destinationSubResourceIndex, (uint) dstX, (uint) dstY, (uint) dstZ,
-                                                           source.NativeResource, (uint) sourceSubResourceIndex, pSrcBox: null);
+                nativeDeviceContext->CopySubresourceRegion(destination.NativeResource, (uint) destinationSubresource, (uint) x, (uint) y, (uint) z,
+                                                           source.NativeResource, (uint) sourceSubresource, pSrcBox: null);
             }
+        }
+
+        private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region, TexturePlane? plane)
+        {
+            if (buffer.CpuAccess != CpuAccess.Read)
+                throw new NotSupportedException("Direct3D 11 can only copy a Texture into a Read Buffer.");
+            if (buffer.IsMapped)
+                throw new InvalidOperationException($"Direct3D 11 can't copy to or from a mapped Buffer: call {nameof(Buffer)}.{nameof(Buffer.Unmap)} first.");
+
+            UploadTransientBuffers();
+
+            // Into a staging Texture the Buffer owns: its next CPU access or copy writes the rows into it
+            // A depth-stencil subresource goes whole into a staging Texture of its format, whose planes the resolve separates
+            var staging = buffer.GetTextureCopyStaging(texture, Texture.HasStencilPlane(texture.Format) ? footprint with { Format = texture.Format } : footprint);
+            if (region is ResourceRegion box)
+            {
+                // ResourceRegion has the layout of D3D11_BOX
+                var sourceBox = ToBlocks(box, texture.Format).BitCast<ResourceRegion, D3D11Box>();
+                nativeDeviceContext->CopySubresourceRegion(staging, DstSubresource: 0, DstX: 0, DstY: 0, DstZ: 0,
+                                                           texture.NativeResource, (uint) subresource, in sourceBox);
+            }
+            else
+            {
+                nativeDeviceContext->CopySubresourceRegion(staging, DstSubresource: 0, DstX: 0, DstY: 0, DstZ: 0,
+                                                           texture.NativeResource, (uint) subresource, pSrcBox: null);
+            }
+            buffer.AddPendingTextureCopy(staging, footprint);
+            GraphicsDevice.TrackGpuWrite(buffer);
+        }
+
+        private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region, TexturePlane? plane)
+        {
+            // ResourceRegion has the layout of D3D11_BOX
+            var destinationBox = ToBlocks(region ?? default, texture.Format).BitCast<ResourceRegion, D3D11Box>();
+            var pDestinationBox = region.HasValue ? &destinationBox : null;
+
+            // Transient memory is still on the CPU: it goes into the Texture without waiting for the GPU
+            foreach (var transient in transientBuffers)
+            {
+                if (transient.Buffer == buffer)
+                {
+                    WriteTexels(texture, subresource, pDestinationBox, transient.Memory + footprint.Offset, footprint, plane);
+                    return;
+                }
+            }
+
+            // The bytes of another Buffer would reach the CPU only once the GPU has run all the work before
+            throw new NotSupportedException($"Direct3D 11 can't copy a Buffer into a Texture without waiting for the GPU: copy from {nameof(AllocateTransient)} memory, " +
+                                            $"or write the Texture with {nameof(Texture.SetData)}.");
+        }
+
+        /// <summary>
+        ///   Writes texels laid out as <paramref name="footprint"/> says, from CPU memory, into a subresource of a Texture, or into
+        ///   a plane of a depth-stencil one.
+        /// </summary>
+        private void WriteTexels(Texture texture, int subresource, D3D11Box* box, byte* texels, TextureFootprint footprint, TexturePlane? plane)
+        {
+            if (Texture.IsDepthStencilFormat(texture.Format))
+                WriteDepthStencil(texture, subresource, footprint, plane, texels);
+            else
+                nativeDeviceContext->UpdateSubresource(texture.NativeResource, (uint) subresource, box, texels, (uint) footprint.RowPitch, (uint) footprint.SlicePitch);
+        }
+
+        /// <summary>
+        ///   Writes a plane of a depth-stencil subresource, which UpdateSubresource can't: the subresource goes through a staging
+        ///   Texture the CPU writes the plane into, between the texels of the other plane.
+        /// </summary>
+        /// <remarks>
+        ///   Its Map waits for the GPU to run the work before on the Texture: the one copy into a Texture that waits on
+        ///   Direct3D 11, as <see cref="CommandList.CopyBufferToTexture"/> says.
+        /// </remarks>
+        private void WriteDepthStencil(Texture texture, int subresource, TextureFootprint footprint, TexturePlane? plane, byte* texels)
+        {
+            var dimension = texture.Dimension == TextureDimension.TextureCube ? TextureDimension.Texture2D : texture.Dimension;
+            var staging = Buffer.CreateStagingTexture(GraphicsDevice, dimension, texture.Format, footprint.Width, footprint.Height, depth: 1, CpuAccessFlag.Read | CpuAccessFlag.Write);
+            try
+            {
+                nativeDeviceContext->CopySubresourceRegion(staging, DstSubresource: 0, DstX: 0, DstY: 0, DstZ: 0, texture.NativeResource, (uint) subresource, pSrcBox: null);
+
+                MappedSubresource mapped = default;
+                HResult result = nativeDeviceContext->Map(staging, Subresource: 0, Map.ReadWrite, MapFlags: 0, ref mapped);
+                if (result.IsFailure)
+                    result.Throw();
+
+                for (int row = 0; row < footprint.RowCount; row++)
+                {
+                    var source = texels + (long) row * footprint.RowPitch;
+                    var destination = (byte*) mapped.PData + (long) row * mapped.RowPitch;
+                    if (Texture.HasStencilPlane(texture.Format))
+                        Buffer.WritePlaneRow(source, destination, footprint.Width, texture.Format, stencil: plane == TexturePlane.Stencil);
+                    else
+                        MemoryUtilities.CopyWithAlignmentFallback(destination, source, (uint) footprint.RowSize);
+                }
+
+                nativeDeviceContext->Unmap(staging, Subresource: 0);
+                nativeDeviceContext->CopySubresourceRegion(texture.NativeResource, (uint) subresource, DstX: 0, DstY: 0, DstZ: 0, staging, SrcSubresource: 0, pSrcBox: null);
+            }
+            finally
+            {
+                staging->Release();
+            }
+        }
+
+        /// <summary>
+        ///   Checks that a Buffer a copy uses is not mapped, as Direct3D 11 can't copy to or from a mapped Buffer, and writes its
+        ///   pending copies of Textures (see <see cref="CopyTextureToBuffer"/>) into it before the copy uses it.
+        /// </summary>
+        private static void PrepareBufferForCopy(Buffer buffer)
+        {
+            if (buffer.IsMapped)
+                throw new InvalidOperationException($"Direct3D 11 can't copy to or from a mapped Buffer: call {nameof(Buffer)}.{nameof(Buffer.Unmap)} first.");
+            buffer.ResolvePendingTextureCopies(doNotWait: false);
         }
 
         /// <summary>
@@ -1395,6 +1515,7 @@ namespace Stride.Graphics
             ArgumentNullException.ThrowIfNull(sourceBuffer);
             ArgumentNullException.ThrowIfNull(destinationBuffer);
             RecordDebugCounter(DebugCounterKind.Copy);
+            PrepareBufferForCopy(destinationBuffer);
 
             nativeDeviceContext->CopyStructureCount(destinationBuffer.NativeBuffer, (uint) destinationOffsetInBytes, sourceBuffer.NativeUnorderedAccessView);
         }
@@ -1414,7 +1535,7 @@ namespace Stride.Graphics
         ///   <para>
         ///     A Graphics Resource cannot be used as a destination if:
         ///     <list type="bullet">
-        ///       <item>The resource was created with <see cref="GraphicsResourceUsage.Immutable"/> or <see cref="GraphicsResourceUsage.Dynamic"/>.</item>
+        ///       <item>The resource was created with <see cref="CpuAccess.Write"/>.</item>
         ///       <item>The resource was created as a Depth-Stencil Buffer.</item>
         ///       <item>The resource is a Texture created with multi-sampling capability (see <see cref="TextureDescription.MultisampleCount"/>).</item>
         ///     </list>
@@ -1454,6 +1575,12 @@ namespace Stride.Graphics
         internal unsafe void UpdateSubResource(GraphicsResource resource, int subResourceIndex, DataBox sourceData)
         {
             ArgumentNullException.ThrowIfNull(resource);
+
+            if (resource is Texture { IsDepthStencil: true } depthStencil)
+            {
+                UpdateDepthStencil(depthStencil, subResourceIndex, sourceData, region: null);
+                return;
+            }
 
             nativeDeviceContext->UpdateSubresource(resource.NativeResource, (uint) subResourceIndex, pDstBox: null,
                                                    pSrcData: (void*) sourceData.DataPointer, (uint) sourceData.RowPitch, (uint) sourceData.SlicePitch);
@@ -1521,156 +1648,47 @@ namespace Stride.Graphics
         {
             ArgumentNullException.ThrowIfNull(resource);
 
+            if (resource is Texture { IsDepthStencil: true } depthStencil)
+            {
+                UpdateDepthStencil(depthStencil, subResourceIndex, sourceData, region);
+                return;
+            }
+
             ref Box destBox = ref region.As<ResourceRegion, Box>();
 
             nativeDeviceContext->UpdateSubresource(resource.NativeResource, (uint) subResourceIndex, in destBox,
                                                    pSrcData: (void*) sourceData.DataPointer, (uint) sourceData.RowPitch, (uint) sourceData.SlicePitch);
         }
 
-        // TODO GRAPHICS REFACTOR what should we do with this?
         /// <summary>
-        ///   Maps a sub-resource of a Graphics Resource to be accessible from CPU memory, and in the process denies the GPU access to that sub-resource.
+        ///   Writes a whole subresource of a depth-stencil Texture, which UpdateSubresource can't write, through a staging Texture.
         /// </summary>
-        /// <param name="resource">The Graphics Resource to map to CPU memory.</param>
-        /// <param name="subResourceIndex">The index of the sub-resource to get access to.</param>
-        /// <param name="mapMode">A value of <see cref="MapMode"/> indicating the way the Graphics Resource should be mapped to CPU memory.</param>
-        /// <param name="doNotWait">
-        ///   A value indicating if this method will return immediately if the Graphics Resource is still being used by the GPU for writing
-        ///   <see langword="true"/>. The default value is <see langword="false"/>, which means the method will wait until the GPU is done.
-        /// </param>
-        /// <param name="offsetInBytes">
-        ///   The offset in bytes from the beginning of the mapped memory of the sub-resource.
-        ///   Defaults to 0, which means it is mapped from the beginning.
-        /// </param>
-        /// <param name="lengthInBytes">
-        ///   The length in bytes of the memory to map from the sub-resource.
-        ///   Defaults to 0, which means the rest of the sub-resource after <paramref name="offsetInBytes"/>.
-        /// </param>
-        /// <returns>A <see cref="MappedResource"/> structure pointing to the GPU resource mapped for CPU access.</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="resource"/> is <see langword="null"/>.</exception>
-        /// <remarks>
-        ///   For <see cref="Buffer"/>s:
-        ///   <para>
-        ///     Usage Instructions:
-        ///     <list type="bullet">
-        ///       <item>
-        ///         Ensure the <paramref name="resource"/> was created with the correct usage.
-        ///         For example, you should specify <see cref="GraphicsResourceUsage.Dynamic"/> if you plan to update its contents frequently.
-        ///       </item>
-        ///       <item>This method can be called multiple times, and nested calls are supported.</item>
-        ///       <item>
-        ///         Use appropriate <see cref="MapMode"/> values when calling <see cref="MapSubResource"/>.
-        ///         For example, <see cref="MapMode.WriteDiscard"/> indicates that the old data in the Buffer can be discarded.
-        ///       </item>
-        ///     </list>
-        ///   </para>
-        ///   <para>
-        ///     Restrictions:
-        ///     <list type="bullet">
-        ///       <item>
-        ///         The <see cref="MappedResource"/> returned by <see cref="MapSubResource"/> is not guaranteed to be consistent across different calls.
-        ///         Applications should not rely on the address being the same unless <see cref="MapSubResource"/> is persistently nested.
-        ///       </item>
-        ///       <item><see cref="MapSubResource"/> may invalidate the CPU cache to ensure that CPU reads reflect any modifications made by the GPU.</item>
-        ///       <item>If your graphics API supports them, use fences for synchronization to ensure proper coordination between the CPU and GPU.</item>
-        ///       <item>Ensure that the Buffer data is properly aligned to meet the requirements of your graphics API.</item>
-        ///       <item>
-        ///         Stick to simple usage models (e.g., <see cref="GraphicsResourceUsage.Dynamic"/> for <strong>upload</strong>, <see cref="GraphicsResourceUsage.Default"/>,
-        ///         <see cref="GraphicsResourceUsage.Staging"/> for <strong>readback</strong>) unless advanced models are necessary for your application.
-        ///       </item>
-        ///     </list>
-        ///   </para>
-        ///
-        ///   For <see cref="Texture"/>s:
-        ///   <para>
-        ///     Usage Instructions:
-        ///     <list type="bullet">
-        ///       <item>
-        ///         Ensure to use the correct data format when writing data to the Texture.
-        ///       </item>
-        ///       <item>Textures can have multiple mipmap levels. You must specify which level you want to map with <paramref name="subResourceIndex"/>.</item>
-        ///       <item>
-        ///         Use appropriate <see cref="MapMode"/> values when calling <see cref="MapSubResource"/>.
-        ///         For example, <see cref="MapMode.WriteDiscard"/> is usually used to update dynamic Textures.
-        ///       </item>
-        ///     </list>
-        ///   </para>
-        ///   <para>
-        ///     Restrictions:
-        ///     <list type="bullet">
-        ///       <item>
-        ///         Not all <see cref="PixelFormat"/>s are compatible with mapping operations.
-        ///       </item>
-        ///       <item>Concurrent access to a Texture both from the CPU and the GPU may not be allowed and might require careful synchronization.</item>
-        ///       <item>Ensure that the Texture data is properly aligned to meet the requirements of your graphics API and the <see cref="Texture.Format"/>.</item>
-        ///     </list>
-        ///   </para>
-        ///
-        ///   For <strong>State Objects</strong> (like <see cref="PipelineState"/>, <see cref="SamplerState"/>, etc):
-        ///   <para>
-        ///     Restrictions:
-        ///     <list type="bullet">
-        ///       <item>
-        ///         State Objects are not usually mapped nor directly updated. They are created with specific configurations and are treated
-        ///         as immutable from now on. Instead, if you need changes, you can create a new State Object with the updated settings.
-        ///       </item>
-        ///     </list>
-        ///   </para>
-        ///
-        ///   After updating the <paramref name="resource"/>, call <see cref="UnmapSubResource"/> to release the CPU pointer and allow the GPU to access the updated data.
-        /// </remarks>
-        public unsafe partial MappedResource MapSubResource(GraphicsResource resource, int subResourceIndex, MapMode mapMode, bool doNotWait = false, int offsetInBytes = 0, int lengthInBytes = 0)
+        private void UpdateDepthStencil(Texture texture, int subresource, DataBox sourceData, ResourceRegion? region)
         {
-            ArgumentNullException.ThrowIfNull(resource);
+            var footprint = texture.GetCopyableFootprint(subresource);
+            if (region is { } box && (box.Origin != Int3.Zero || box.Size != new Int3(footprint.Width, footprint.Height, footprint.Depth)))
+                throw new NotSupportedException("Direct3D 11 writes a depth-stencil Texture a whole subresource at a time.");
 
-            // Direct3D 11 maps the whole sub-resource: the length is the part the caller uses, reported as on the other APIs
-            if (lengthInBytes == 0)
-            {
-                lengthInBytes = resource switch
-                {
-                    Texture texture => texture.ComputeSubResourceSize(subResourceIndex) - offsetInBytes,
-                    Buffer buffer => buffer.SizeInBytes - offsetInBytes,
-                    _ => 0,
-                };
-            }
+            // A depth-stencil Texture has one depth slice
+            WriteTexels(texture, subresource, box: null, (byte*) sourceData.DataPointer, footprint with { Offset = 0, RowPitch = sourceData.RowPitch }, plane: null);
+        }
 
-            // This resource has just been recycled by the GraphicsResourceAllocator, we force a rename to avoid GPU => GPU sync point
-            if (resource.DiscardNextMap && mapMode == MapMode.WriteNoOverwrite)
-                mapMode = MapMode.WriteDiscard;
-
-            var mapType = (Map) mapMode;
-            var mapFlags = (uint) (doNotWait ? MapFlag.DONotWait : 0);
-
-            MappedResource mappedResource = new(resource, subResourceIndex, dataBox: default);
-            ref var mappedSubresource = ref UnsafeUtilities.AsRef<DataBox, MappedSubresource>(in mappedResource.DataBox);
-
-            HResult result = nativeDeviceContext->Map(resource.NativeResource, (uint) subResourceIndex, mapType, mapFlags, ref mappedSubresource);
-
-            if (doNotWait && result == DxgiConstants.ErrorWasStillDrawing)
-                return default;
-
+        internal unsafe partial byte* MapInNewMemory(Buffer buffer)
+        {
+            // The driver gives a dynamic Buffer new memory: the commands before keep reading the old one
+            MappedSubresource mappedSubresource = default;
+            HResult result = nativeDeviceContext->Map(buffer.NativeResource, Subresource: 0, Map.WriteDiscard, MapFlags: 0, ref mappedSubresource);
             if (result.IsFailure)
                 result.Throw();
 
-            if (!mappedResource.DataBox.IsEmpty)
-            {
-                mappedSubresource.PData = (byte*) mappedSubresource.PData + offsetInBytes;
-            }
-            return new MappedResource(resource, subResourceIndex, mappedResource.DataBox, offsetInBytes, lengthInBytes);
+            return (byte*) mappedSubresource.PData;
         }
 
-        // TODO GRAPHICS REFACTOR what should we do with this?
-        /// <summary>
-        ///   Unmaps a sub-resource of a Graphics Resource, which was previously mapped to CPU memory with <see cref="MapSubResource"/>,
-        ///   and in the process re-enables the GPU access to that sub-resource.
-        /// </summary>
-        /// <param name="mappedResource">
-        ///   A <see cref="MappedResource"/> structure identifying the sub-resource to unmap.
-        /// </param>
-        public unsafe partial void UnmapSubResource(MappedResource mappedResource)
+        internal partial void UnmapNewMemory(Buffer buffer)
         {
-            nativeDeviceContext->Unmap(mappedResource.Resource.NativeResource, (uint) mappedResource.SubResourceIndex);
+            nativeDeviceContext->Unmap(buffer.NativeResource, Subresource: 0);
         }
+
     }
 }
 

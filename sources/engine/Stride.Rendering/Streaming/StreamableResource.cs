@@ -141,9 +141,9 @@ namespace Stride.Streaming
         /// <summary>
         /// Flushes the staging data and performs streamed async data synchronization during update on main thread. Safety moment with write access to engine resources.
         /// </summary>
-        internal virtual void FlushSync()
-        {
-        }
+        /// <param name="force">Whether to synchronize now, even when the GPU is still uploading the streamed data.</param>
+        /// <returns><c>true</c> if the data is synchronized; <c>false</c> to try again at the next synchronization.</returns>
+        internal virtual bool FlushSync(bool force) => true;
 
         /// <summary>
         /// Releases this resources on StreamingManager shutdown.

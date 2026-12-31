@@ -41,6 +41,19 @@ public class TestDescriptorSetNullSlots : GraphicTestGameBase
         DrawWithBuffer((device, commandList) => Buffer.Raw.New(device, 4 * sizeof(float)), new Color(0, 0, 0, 0), resetInSameFrame: false);
     }
 
+    // In the same frame, the memory of the released buffer is still there: a view of it would read green
+    [SkippableFact]
+    public void SlotSetToAReleasedBufferReadsZero()
+    {
+        SkipIfNoNullViews();
+        DrawWithBuffer((device, commandList) =>
+        {
+            var buffer = Drawer.NewColorBuffer(device, commandList, new Color4(0, 1, 0, 1));
+            buffer.Dispose();
+            return buffer;
+        }, new Color(0, 0, 0, 0), resetInSameFrame: true);
+    }
+
     // The Command List stays open between the two draws, as in the thumbnail generator of Game Studio
     [SkippableFact]
     public void SetAllocatedAfterAPoolResetInTheSameFrameReadsItsBuffer()
@@ -177,7 +190,7 @@ public class TestDescriptorSetNullSlots : GraphicTestGameBase
             commandList.SetDescriptorSets(0, descriptorSets);
             device.PrimitiveQuad.Draw(commandList);
 
-            var pixels = target.GetData<Color>(commandList);
+            var pixels = target.ReadBack<Color>(commandList).Wait();
             Assert.All(pixels, pixel => Assert.Equal(pixels[0], pixel));
             return pixels[0];
         }

@@ -13,6 +13,7 @@ using Stride.Graphics.GeometricPrimitives;
 using Stride.Rendering;
 using Stride.Rendering.Materials;
 using Stride.Rendering.Materials.ComputeColors;
+using System.Numerics;
 
 namespace Stride.BepuPhysics.Systems;
 
@@ -185,8 +186,8 @@ public class ConstraintGizmo : IEntityGizmo
         float radius2 = radius ?? GetDefaultArrowRadius();
         float length2 = length ?? SizeFactor;
 
-        dir = Vector3.Normalize(dir);
-        var rotation = Quaternion.BetweenDirections(Vector3.UnitY, dir);
+        dir = Vector3.NormalizeSafe(dir);
+        var rotation = Quaternion.CreateFromDirections(Vector3.UnitY, dir);
         var cylinderSize = new Vector3(radius2 * 0.75f, length2 - radius2, radius2 * 0.5f);
         Draw(Shapes.Cylinder, pivot + dir * cylinderSize.Y * 0.5f, rotation, cylinderSize);
         Draw(Shapes.Cone, pivot + dir * (cylinderSize.Y + radius2 * 0.5f), rotation, new(radius2));
@@ -216,29 +217,29 @@ public class ConstraintGizmo : IEntityGizmo
             case AngularSwivelHingeConstraintComponent ash:
                 ExtractWorld(ash.A!, out var aPos, out var aRot);
                 ExtractWorld(ash.B!, out var bPos, out var bRot);
-                DrawArrow(aPos, aRot * ash.LocalSwivelAxisA);
-                DrawArrow(bPos, bRot * ash.LocalHingeAxisB);
+                DrawArrow(aPos, Vector3.Transform(ash.LocalSwivelAxisA, aRot));
+                DrawArrow(bPos, Vector3.Transform(ash.LocalHingeAxisB, bRot));
                 break;
             case BallSocketConstraintComponent bs:
                 ExtractWorld(bs.A!, out aPos, out aRot);
                 ExtractWorld(bs.B!, out bPos, out bRot);
-                DrawArrow(aPos, aRot * bs.LocalOffsetA, bs.LocalOffsetA.Length());
-                DrawArrow(bPos, bRot * bs.LocalOffsetB, bs.LocalOffsetB.Length());
+                DrawArrow(aPos, Vector3.Transform(bs.LocalOffsetA, aRot), bs.LocalOffsetA.Length());
+                DrawArrow(bPos, Vector3.Transform(bs.LocalOffsetB, bRot), bs.LocalOffsetB.Length());
                 break;
             case BallSocketMotorConstraintComponent bsm:
                 ExtractWorld(bsm.A!, out aPos, out aRot);
                 ExtractWorld(bsm.B!, out bPos, out bRot);
-                var target = bPos + bRot * bsm.LocalOffsetB;
+                var target = bPos + Vector3.Transform(bsm.LocalOffsetB, bRot);
                 var deltaA = target - aPos;
                 var deltaB = target - bPos;
-                DrawArrow(aPos, aRot * deltaA, deltaA.Length());
-                DrawArrow(bPos, bRot * deltaB, deltaB.Length());
+                DrawArrow(aPos, Vector3.Transform(deltaA, aRot), deltaA.Length());
+                DrawArrow(bPos, Vector3.Transform(deltaB, bRot), deltaB.Length());
                 break;
             case BallSocketServoConstraintComponent bss:
                 ExtractWorld(bss.A!, out aPos, out aRot);
                 ExtractWorld(bss.B!, out bPos, out bRot);
-                DrawArrow(aPos, aRot * bss.LocalOffsetA, bss.LocalOffsetA.Length());
-                DrawArrow(bPos, bRot * bss.LocalOffsetB, bss.LocalOffsetB.Length());
+                DrawArrow(aPos, Vector3.Transform(bss.LocalOffsetA, aRot), bss.LocalOffsetA.Length());
+                DrawArrow(bPos, Vector3.Transform(bss.LocalOffsetB, bRot), bss.LocalOffsetB.Length());
                 break;
             case CenterDistanceConstraintComponent cd:
                 ExtractWorld(cd.A!, out aPos, out aRot);
@@ -249,47 +250,47 @@ public class ConstraintGizmo : IEntityGizmo
             case CenterDistanceLimitConstraintComponent cdl:
                 ExtractWorld(cdl.A!, out aPos, out aRot);
                 ExtractWorld(cdl.B!, out bPos, out bRot);
-                var dir = Vector3.Normalize(bPos - aPos);
+                var dir = Vector3.NormalizeSafe(bPos - aPos);
                 DrawArrow(aPos, dir, cdl.MinimumDistance);
-                Draw(Shapes.Cone, aPos + dir * cdl.MaximumDistance, Quaternion.BetweenDirections(Vector3.UnitY, -dir), new(GetDefaultArrowRadius()));
+                Draw(Shapes.Cone, aPos + dir * cdl.MaximumDistance, Quaternion.CreateFromDirections(Vector3.UnitY, -dir), new(GetDefaultArrowRadius()));
                 break;
             case DistanceLimitConstraintComponent dl:
                 ExtractWorld(dl.A!, out aPos, out aRot);
                 ExtractWorld(dl.B!, out bPos, out bRot);
-                DrawArrow(aPos, aRot * dl.LocalOffsetA, dl.LocalOffsetA.Length());
-                DrawArrow(bPos, bRot * dl.LocalOffsetB, dl.LocalOffsetB.Length());
-                var endA = aPos + aRot * dl.LocalOffsetA;
-                var endB = bPos + bRot * dl.LocalOffsetB;
-                dir = Vector3.Normalize(endB - endA);
+                DrawArrow(aPos, Vector3.Transform(dl.LocalOffsetA, aRot), dl.LocalOffsetA.Length());
+                DrawArrow(bPos, Vector3.Transform(dl.LocalOffsetB, bRot), dl.LocalOffsetB.Length());
+                var endA = aPos + Vector3.Transform(dl.LocalOffsetA, aRot);
+                var endB = bPos + Vector3.Transform(dl.LocalOffsetB, bRot);
+                dir = Vector3.NormalizeSafe(endB - endA);
                 DrawArrow(endA, dir, dl.MinimumDistance);
-                Draw(Shapes.Cone, endA + dir * dl.MaximumDistance, Quaternion.BetweenDirections(Vector3.UnitY, -dir), new(GetDefaultArrowRadius()));
+                Draw(Shapes.Cone, endA + dir * dl.MaximumDistance, Quaternion.CreateFromDirections(Vector3.UnitY, -dir), new(GetDefaultArrowRadius()));
                 break;
             case DistanceServoConstraintComponent ds:
                 ExtractWorld(ds.A!, out aPos, out aRot);
                 ExtractWorld(ds.B!, out bPos, out bRot);
-                DrawArrow(aPos, aRot * ds.LocalOffsetA, ds.LocalOffsetA.Length());
-                DrawArrow(bPos, bRot * ds.LocalOffsetB, ds.LocalOffsetB.Length());
-                endA = aPos + aRot * ds.LocalOffsetA;
-                endB = bPos + bRot * ds.LocalOffsetB;
+                DrawArrow(aPos, Vector3.Transform(ds.LocalOffsetA, aRot), ds.LocalOffsetA.Length());
+                DrawArrow(bPos, Vector3.Transform(ds.LocalOffsetB, bRot), ds.LocalOffsetB.Length());
+                endA = aPos + Vector3.Transform(ds.LocalOffsetA, aRot);
+                endB = bPos + Vector3.Transform(ds.LocalOffsetB, bRot);
                 DrawArrow(endA, endB - endA, ds.TargetDistance);
                 break;
             case HingeConstraintComponent h:
                 ExtractWorld(h.A!, out aPos, out aRot);
                 ExtractWorld(h.B!, out bPos, out bRot);
-                DrawArrow(aPos, aRot * h.LocalOffsetA, h.LocalOffsetA.Length());
-                DrawArrow(bPos, bRot * h.LocalOffsetB, h.LocalOffsetB.Length());
-                Draw(Shapes.Disc, aPos + aRot * h.LocalOffsetA, Quaternion.BetweenDirections(Vector3.UnitY, aRot * h.LocalHingeAxisA));
-                Draw(Shapes.Disc, bPos + bRot * h.LocalOffsetB, Quaternion.BetweenDirections(Vector3.UnitY, bRot * h.LocalHingeAxisB));
+                DrawArrow(aPos, Vector3.Transform(h.LocalOffsetA, aRot), h.LocalOffsetA.Length());
+                DrawArrow(bPos, Vector3.Transform(h.LocalOffsetB, bRot), h.LocalOffsetB.Length());
+                Draw(Shapes.Disc, aPos + Vector3.Transform(h.LocalOffsetA, aRot), Quaternion.CreateFromDirections(Vector3.UnitY, Vector3.Transform(h.LocalHingeAxisA, aRot)));
+                Draw(Shapes.Disc, bPos + Vector3.Transform(h.LocalOffsetB, bRot), Quaternion.CreateFromDirections(Vector3.UnitY, Vector3.Transform(h.LocalHingeAxisB, bRot)));
                 break;
             case LinearAxisServoConstraintComponent las:
                 ExtractWorld(las.A!, out aPos, out aRot);
                 ExtractWorld(las.B!, out bPos, out bRot);
-                DrawArrow(aPos, aRot * las.LocalOffsetA, las.LocalOffsetA.Length());
-                DrawArrow(bPos, bRot * las.LocalOffsetB, las.LocalOffsetB.Length());
+                DrawArrow(aPos, Vector3.Transform(las.LocalOffsetA, aRot), las.LocalOffsetA.Length());
+                DrawArrow(bPos, Vector3.Transform(las.LocalOffsetB, bRot), las.LocalOffsetB.Length());
 
-                var worldPlaneNormal = aRot * las.LocalPlaneNormal;
-                var anchorA = aPos + aRot * las.LocalOffsetA;
-                var anchorB = bPos + bRot * las.LocalOffsetB;
+                var worldPlaneNormal = Vector3.Transform(las.LocalPlaneNormal, aRot);
+                var anchorA = aPos + Vector3.Transform(las.LocalOffsetA, aRot);
+                var anchorB = bPos + Vector3.Transform(las.LocalOffsetB, bRot);
                 var planeOffset = Vector3.Dot(anchorB - anchorA, worldPlaneNormal);
                 var closestPointOnPlane = anchorB - planeOffset * worldPlaneNormal;
                 var targetOffset = las.TargetOffset;
@@ -319,16 +320,16 @@ public class ConstraintGizmo : IEntityGizmo
                 break;
             case OneBodyLinearServoConstraintComponent obls:
                 ExtractWorld(obls.A!, out aPos, out aRot);
-                DrawArrow(aPos, aRot * obls.LocalOffset, obls.LocalOffset.Length());
-                DrawArrow(aPos + aRot * obls.LocalOffset, obls.Target, obls.Target.Length());
+                DrawArrow(aPos, Vector3.Transform(obls.LocalOffset, aRot), obls.LocalOffset.Length());
+                DrawArrow(aPos + Vector3.Transform(obls.LocalOffset, aRot), obls.Target, obls.Target.Length());
                 break;
             case PointOnLineServoConstraintComponent pols:
                 ExtractWorld(pols.A!, out aPos, out aRot);
                 ExtractWorld(pols.B!, out bPos, out bRot);
 
-                var worldOffsetA = aRot * pols.LocalOffsetA;
-                var worldDirection = aRot * pols.LocalDirection;
-                var worldOffsetB = bRot * pols.LocalOffsetB;
+                var worldOffsetA = Vector3.Transform(pols.LocalOffsetA, aRot);
+                var worldDirection = Vector3.Transform(pols.LocalDirection, aRot);
+                var worldOffsetB = Vector3.Transform(pols.LocalOffsetB, bRot);
 
                 anchorA = aPos + worldOffsetA;
                 anchorB = bPos + worldOffsetB;
@@ -343,14 +344,14 @@ public class ConstraintGizmo : IEntityGizmo
                 ExtractWorld(sh.A!, out aPos, out aRot);
                 ExtractWorld(sh.B!, out bPos, out bRot);
 
-                var offsetA = aRot * sh.LocalOffsetA;
-                var swivelAxis = aRot * sh.LocalSwivelAxisA;
-                var offsetB = bRot * sh.LocalOffsetB;
-                var hingeAxis = bRot * sh.LocalHingeAxisB;
+                var offsetA = Vector3.Transform(sh.LocalOffsetA, aRot);
+                var swivelAxis = Vector3.Transform(sh.LocalSwivelAxisA, aRot);
+                var offsetB = Vector3.Transform(sh.LocalOffsetB, bRot);
+                var hingeAxis = Vector3.Transform(sh.LocalHingeAxisB, bRot);
                 var jointAnchorA = aPos + offsetA;
                 var jointAnchorB = bPos + offsetB;
-                Draw(Shapes.Disc, jointAnchorA, Quaternion.BetweenDirections(Vector3.UnitY, swivelAxis));
-                Draw(Shapes.Disc, jointAnchorB, Quaternion.BetweenDirections(Vector3.UnitY, hingeAxis));
+                Draw(Shapes.Disc, jointAnchorA, Quaternion.CreateFromDirections(Vector3.UnitY, swivelAxis));
+                Draw(Shapes.Disc, jointAnchorB, Quaternion.CreateFromDirections(Vector3.UnitY, hingeAxis));
 
                 DrawArrow(aPos, offsetA);
                 DrawArrow(bPos, offsetB);
@@ -360,7 +361,7 @@ public class ConstraintGizmo : IEntityGizmo
             case WeldConstraintComponent w:
                 ExtractWorld(w.A!, out aPos, out aRot);
                 ExtractWorld(w.B!, out bPos, out bRot);
-                var worldOffset = aRot * w.LocalOffset;
+                var worldOffset = Vector3.Transform(w.LocalOffset, aRot);
                 var bTarget = aPos + worldOffset;
                 DrawArrow(aPos, worldOffset, w.LocalOffset.Length());
                 DrawArrow(bTarget, bPos - bTarget, (bPos - bTarget).Length());
@@ -369,13 +370,13 @@ public class ConstraintGizmo : IEntityGizmo
                 if (_component.Bodies.Length != 2)
                     break;
 
-                var a = _component.Bodies[0]!.Entity.Transform.WorldMatrix.TranslationVector;
-                var b = _component.Bodies[1]!.Entity.Transform.WorldMatrix.TranslationVector;
+                var a = _component.Bodies[0]!.Entity.Transform.WorldMatrix.Translation;
+                var b = _component.Bodies[1]!.Entity.Transform.WorldMatrix.Translation;
                 var mid = (a + b) * 0.5f;
                 delta = b - a;
                 var length = delta.Length();
-                dir = Vector3.Normalize(delta);
-                var rot = Quaternion.BetweenDirections(Vector3.UnitZ, dir);
+                dir = Vector3.NormalizeSafe(delta);
+                var rot = Quaternion.CreateFromDirections(Vector3.UnitZ, dir);
                 Draw(Shapes.Box, mid, rot, new(0.1f * SizeFactor, 0.1f * SizeFactor, length));
                 break;
         }

@@ -1,6 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using Stride.Core.Diagnostics;
 using Stride.Core.Reflection;
 
 namespace Stride.Core.Assets;
@@ -17,6 +18,7 @@ public sealed class DependencyVersionChange
 {
     private PackageVersion? oldVersion;
     private List<string>? oldContainerAssemblies;
+    private List<CompanionPackage>? oldCompanions;
     private readonly List<LoadedAssembly> removedLibraries = [];
     // The new version's copies the reload loaded, taken out by Revert and put back by Apply (redo)
     private readonly List<LoadedAssembly> revertedNewCopies = [];
@@ -45,6 +47,9 @@ public sealed class DependencyVersionChange
     /// <summary>The files of the version the session knew, registered with the container.</summary>
     public List<string> OldAssemblyPaths { get; } = [];
 
+    /// <summary>The companions that the new version of <see cref="Package"/> declares.</summary>
+    internal List<CompanionPackage> NewCompanions { get; } = [];
+
     /// <summary>Why the new version can't replace the loaded one in this session, or null when it can.</summary>
     public string? Blocker { get; internal set; }
 
@@ -53,7 +58,7 @@ public sealed class DependencyVersionChange
 
     /// <summary>
     /// Makes the session use the new version: the container knows the new files instead of the old ones, the package
-    /// takes the new version and assembly list, and a library's loaded copy leaves the container, so that a reference
+    /// takes the new version, assembly list and companion declarations, and a library's loaded copy leaves the container, so that a reference
     /// to it loads the new file.
     /// </summary>
     public void Apply()
@@ -68,6 +73,9 @@ public sealed class DependencyVersionChange
         {
             oldVersion = Package.Meta.Version;
             Package.Meta.Version = Dependency.Version;
+            oldCompanions = [.. Package.CompanionPackages];
+            Package.CompanionPackages.Clear();
+            Package.CompanionPackages.AddRange(NewCompanions);
             if (Package.Container is StandalonePackage standalonePackage)
             {
                 oldContainerAssemblies = [.. standalonePackage.Assemblies];
@@ -107,6 +115,11 @@ public sealed class DependencyVersionChange
         if (Package is not null)
         {
             Package.Meta.Version = oldVersion!;
+            if (oldCompanions is not null)
+            {
+                Package.CompanionPackages.Clear();
+                Package.CompanionPackages.AddRange(oldCompanions);
+            }
             if (oldContainerAssemblies is not null && Package.Container is StandalonePackage standalonePackage)
             {
                 standalonePackage.Assemblies.Clear();
@@ -178,10 +191,13 @@ partial class PackageSession
                 // The editor shows the package's assets as the old version loaded them
                 if (package.Assets.Count > 0)
                     change.Blocker ??= "it ships assets";
-                // Its companions follow its version, but their entry comes from the loaded package: they would stay at
-                // the old version, bound to the new one
-                if (package.CompanionPackages.Count > 0 || companionLinks.Any(x => x.Declaring == package))
+                // Its companions follow its version, but the loaded ones would stay at the old version, bound to the new
+                // one. No host loads a Templates companion: its declaration alone changes
+                if (package.CompanionPackages.Any(IsLoadedCompanion) || companionLinks.Any(x => x.Declaring == package))
                     change.Blocker ??= "its companion packages follow its version";
+                ReadNewCompanions(change);
+                if (change.NewCompanions.FirstOrDefault(IsLoadedCompanion) is { } addedCompanion)
+                    change.Blocker ??= $"the new version adds the companion package {addedCompanion.Name}";
 
                 changes.Add(change);
                 continue;
@@ -210,6 +226,25 @@ partial class PackageSession
             changes.Add(libraryChange);
         }
         return changes;
+    }
+
+    private static bool IsLoadedCompanion(CompanionPackage companion) => companion.Kind != PackageKind.Templates;
+
+    // The companions come from the .sdpkg packed with the new version; a dev-redirect stub ships it too
+    private static void ReadNewCompanions(DependencyVersionChange change)
+    {
+        if (change.Dependency.PackageDirectory is not { } directory || PackageStore.FindPackageFile(directory, change.Dependency.Name) is not { } file)
+            return;
+
+        var log = new LoggerResult();
+        try
+        {
+            change.NewCompanions.AddRange(Package.LoadRaw(log, file).CompanionPackages);
+        }
+        catch (InvalidOperationException)
+        {
+            change.Blocker ??= $"the new version's {file.GetFileName()} can't be read";
+        }
     }
 
     // The checkout's builds of a dependency restored as a dev-redirect stub: its package folder, the one of its files,

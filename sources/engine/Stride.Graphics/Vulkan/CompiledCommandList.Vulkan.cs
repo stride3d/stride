@@ -9,11 +9,18 @@ namespace Stride.Graphics
     public partial struct CompiledCommandList
     {
         internal CommandList Builder;
+
+    /// <summary>
+    ///   Identifies the recording among the recordings of the device (<see cref="CommandList.CommandListId"/>); never 0.
+    /// </summary>
+    internal long RecordingId;
         internal VkCommandBuffer NativeCommandBuffer;
         internal List<VkDescriptorPool> DescriptorPools;
-        internal List<GraphicsResource> StagingResources;
+        internal List<GraphicsResource> ReadbackResources;
         internal List<QueryPool> QueryPools;
         internal List<RecordedTransition> RecordedTransitions;
+        internal List<PendingUpload> UploadUses;
+        internal List<UploadBuffer> UploadBuffers;
     }
 }
 #endif

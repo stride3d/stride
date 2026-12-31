@@ -9,6 +9,7 @@ using Stride.Core.Mathematics;
 using Stride.Core.Presentation.Commands;
 using Stride.Core.Translation;
 using Stride.Engine;
+using System.Numerics;
 
 namespace Stride.Assets.Editor.ViewModels;
 
@@ -113,7 +114,7 @@ public abstract partial class EntityHierarchyEditorViewModel
         if (!isGameLoaded || Controller is not { } controller || controller.GetService<EditorGameEntityCameraService>() is not { } camera)
             return null;
 
-        return await controller.InvokeAsync(() => (camera.Position, Quaternion.RotationYawPitchRoll(camera.Yaw, camera.Pitch, 0), camera.OrbitDistance));
+        return await controller.InvokeAsync(() => (camera.Position, Quaternion.CreateFromYawPitchRoll(camera.Yaw, camera.Pitch, 0), camera.OrbitDistance));
     }
 
     private void ApplyTransformations(IEnumerable<(EntityViewModel Entity, TransformationTRS Transformation)> changes, string name)
@@ -140,7 +141,7 @@ public abstract partial class EntityHierarchyEditorViewModel
         {
             var parentTransform = parent.AssetSideEntity.Transform;
             parentTransform.UpdateWorldMatrix();
-            localOffset = Vector3.TransformNormal(worldOffset, Matrix.Invert(parentTransform.WorldMatrix));
+            localOffset = Vector3.TransformNormal(worldOffset, Matrix4x4.Invert(parentTransform.WorldMatrix, out var inverse) ? inverse : default);
         }
         return new TransformationTRS { Position = transform.Position + localOffset, Rotation = transform.Rotation, Scale = transform.Scale };
     }

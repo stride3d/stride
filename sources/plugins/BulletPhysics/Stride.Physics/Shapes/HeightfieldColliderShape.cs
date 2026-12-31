@@ -11,6 +11,7 @@ using Stride.Core.Threading;
 using Stride.Graphics;
 using Stride.Rendering;
 using Buffer = Stride.Graphics.Buffer;
+using System.Numerics;
 
 namespace Stride.Physics;
 
@@ -148,7 +149,7 @@ public unsafe class HeightfieldColliderShape : ColliderShape
 
         var halfRange = (MaxHeight - MinHeight) * 0.5f;
         var offset = -(MinHeight + halfRange);
-        DebugPrimitiveMatrix = Matrix.Translation(new Vector3(0, offset, 0)) * Matrix.Scaling(Vector3.One * DebugScaling);
+        DebugPrimitiveMatrix = Matrix4x4.CreateTranslation(new Vector3(0, offset, 0)) * Matrix4x4.CreateScale(Vector3.One * DebugScaling);
     }
 
     public bool UseDiamondSubdivision
@@ -377,7 +378,7 @@ public unsafe class HeightfieldColliderShape : ColliderShape
 
         private MeshDraw CreateTileMeshDraw(GraphicsDevice device, VertexPositionNormalColor[] vertices, ushort[] indices)
         {
-            var vertexBuffer = Buffer.Vertex.New(device, vertices, GraphicsResourceUsage.Dynamic);
+            var vertexBuffer = Buffer.Vertex.New(device, vertices, CpuAccess.Write);
             var indexBuffer = Buffer.Index.New(device, indices);
 
             var meshDraw = new MeshDraw

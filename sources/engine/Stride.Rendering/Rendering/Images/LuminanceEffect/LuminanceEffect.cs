@@ -6,7 +6,6 @@ using System;
 using Stride.Core;
 using Stride.Core.Mathematics;
 using Stride.Graphics;
-using Half = Stride.Core.Mathematics.Half;
 
 namespace Stride.Rendering.Images
 {
@@ -23,6 +22,7 @@ namespace Stride.Rendering.Images
 
         private ImageMultiScaler multiScaler;
         private ImageReadback<Half> readback;
+        private bool hasAverageLuminance;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="LuminanceEffect" /> class.
@@ -121,6 +121,7 @@ namespace Stride.Rendering.Images
         public override void Reset()
         {
             readback.Reset();
+            hasAverageLuminance = false;
 
             base.Reset();
         }
@@ -189,8 +190,14 @@ namespace Stride.Rendering.Images
             {
                 readback.SetInput(AverageLuminanceTexture);
                 readback.Draw(context);
+
+                // The exposure starts from the first luminance: wait for that one, and only for it
+                if (!hasAverageLuminance)
+                    readback.Wait(context.CommandList);
+                hasAverageLuminance = true;
+
                 var rawLogValue = readback.Result[0];
-                AverageLuminance = (float)Math.Pow(2.0, rawLogValue);
+                AverageLuminance = (float)Math.Pow(2.0, (float)rawLogValue);
 
                 // In case AvergaeLuminance go crazy because of halp float/infinity precision, some code to save the values here:
                 //if (float.IsInfinity(AverageLuminance))

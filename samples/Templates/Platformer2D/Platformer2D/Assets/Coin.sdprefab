@@ -23,10 +23,10 @@ Hierarchy:
                             Sheet: c9c540bb-2671-42de-bf06-b935954cd604:Sprites/coin_sheet
                         Color: {R: 1.0, G: 1.0, B: 1.0, A: 1.0}
                         Sampler: PointClamp
-                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D
+                    227a9894ca38cdbfaba3ceaabddf708f: !Platformer2D.Gameplay.CoinRotation,Platformer2D.Game
                         Id: efe1a55c-8b48-4e39-891e-e9ee9d93fd06
                         Sprite: ref!! 4ec5ec49-f029-41ca-9402-c6802b9bca82
-                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D
+                    00333083b1a4a66664cf165b07be04fd: !Platformer2D.Gameplay.CollectCoin,Platformer2D.Game
                         Id: 710fb168-8788-47e4-a553-fa3cc1a6db0a
                         StaticColliderComponent: ref!! 4e5cc1af-9342-4dc7-8d7a-cd17e59dad7a
                         SoundEffect: ae74b3ba-e6ab-4b7d-aefa-e5c13aeee712:Audio/coin_get

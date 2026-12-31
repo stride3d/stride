@@ -16,6 +16,7 @@ using Stride.Rendering.Materials;
 using Stride.Rendering.Materials.ComputeColors;
 using Stride.Rendering.ProceduralModels;
 using Xunit;
+using System.Numerics;
 
 namespace Stride.Graphics.Tests
 {
@@ -155,7 +156,7 @@ namespace Stride.Graphics.Tests
 
         private Color CenterOf(Texture view)
         {
-            var pixels = view.GetData<Color>(GraphicsContext.CommandList);
+            var pixels = view.ReadBack<Color>(GraphicsContext.CommandList).Wait();
             return pixels[(Size / 2) * Size + Size / 2];
         }
 

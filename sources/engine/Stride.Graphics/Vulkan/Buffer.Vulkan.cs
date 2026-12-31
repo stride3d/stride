@@ -21,7 +21,7 @@ namespace Stride.Graphics
 
         private struct RetiredAllocation
         {
-            public ulong FenceValue;
+            public ulong Frame;
             public VkBuffer Buffer;
             public VkDeviceMemory Memory;
             public VkBufferView View;
@@ -67,7 +67,7 @@ namespace Stride.Graphics
         }
 
         /// <inheritdoc/>
-        protected internal override void OnDestroyed(bool immediately = false)
+        protected internal override unsafe void OnDestroyed(bool immediately = false)
         {
             lock (retiredAllocations)
             {
@@ -84,8 +84,25 @@ namespace Stride.Graphics
             GraphicsDevice.RegisterBufferMemoryUsage(-SizeInBytes);
 
             ReleaseNativeObjects();
+            OrphanPendingUpload();
+
+            // Unmapped when the memory is freed
+            mappedMemory = null;
 
             base.OnDestroyed(immediately);
+        }
+
+        private unsafe partial byte* MapImpl()
+        {
+            // Host-coherent memory: no flush or invalidate
+            void* memory;
+            GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(NativeMemory, 0, Vortice.Vulkan.Vulkan.VK_WHOLE_SIZE, VkMemoryMapFlags.None, &memory));
+            return (byte*) memory;
+        }
+
+        private partial void UnmapImpl()
+        {
+            GraphicsDevice.NativeDeviceApi.vkUnmapMemory(NativeMemory);
         }
 
         /// <summary>
@@ -124,22 +141,23 @@ namespace Stride.Graphics
 
             lock (retiredAllocations)
             {
-                // Same fence value as GraphicsDevice.Collect: the GPU is done with the old memory when the current frame completes
+                // Same frame as GraphicsDevice.Collect: the GPU is done with the old memory when the current frame completes
                 var current = new RetiredAllocation
                 {
-                    FenceValue = GraphicsDevice.FrameFence.NextFenceValue,
+                    Frame = GraphicsDevice.Frames.CurrentFrame,
                     Buffer = NativeBuffer,
                     Memory = NativeMemory,
                     View = NativeBufferView,
                 };
 
-                if (retiredAllocations.Count > 0 && GraphicsDevice.FrameFence.IsFenceCompleteInternal(retiredAllocations.Peek().FenceValue))
+                if (retiredAllocations.Count > 0 && GraphicsDevice.Frames.IsCompleted(retiredAllocations.Peek().Frame))
                 {
                     var free = retiredAllocations.Dequeue();
                     NativeBuffer = free.Buffer;
                     NativeMemory = free.Memory;
                     NativeBufferView = free.View;
                     WriteSyncPoint = default;
+                    OrphanPendingUpload();
                     needsNewAllocation = false;
                 }
                 else
@@ -197,7 +215,7 @@ namespace Stride.Graphics
             while (retiredAllocations.Count > 0)
             {
                 var oldest = retiredAllocations.Peek();
-                if (oldest.FenceValue + MaxFreeAllocationAgeInFrames >= GraphicsDevice.FrameFence.LastCompletedFence)
+                if (oldest.Frame + MaxFreeAllocationAgeInFrames >= GraphicsDevice.Frames.LastCompletedFrame)
                     break;
 
                 retiredAllocations.Dequeue();
@@ -216,11 +234,15 @@ namespace Stride.Graphics
         /// <param name="dataPointer">The data to initialize the buffer with, or <see cref="IntPtr.Zero"/> for none.</param>
         public void Recreate(IntPtr dataPointer)
         {
+            ThrowIfMapped();
             Recreate(dataPointer, clearContents: true);
         }
 
         private unsafe void Recreate(IntPtr dataPointer, bool clearContents)
         {
+            // A new native buffer: the upload of the previous one doesn't apply
+            OrphanPendingUpload();
+
             var createInfo = new VkBufferCreateInfo
             {
                 sType = VkStructureType.BufferCreateInfo,
@@ -231,10 +253,9 @@ namespace Stride.Graphics
             createInfo.usage |= VkBufferUsageFlags.TransferSrc;
 
             // We always fill using transfer
-            //if (bufferDescription.Usage != GraphicsResourceUsage.Immutable)
-                createInfo.usage |= VkBufferUsageFlags.TransferDst;
+            createInfo.usage |= VkBufferUsageFlags.TransferDst;
 
-            if (Usage == GraphicsResourceUsage.Staging)
+            if (CpuAccess == CpuAccess.Read)
             {
                 NativeAccessMask = VkAccessFlags.HostRead | VkAccessFlags.HostWrite;
                 NativePipelineStageMask |= VkPipelineStageFlags.Host;
@@ -299,17 +320,21 @@ namespace Stride.Graphics
             GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkCreateBuffer(&createInfo, null, out NativeBuffer));
             SetDebugName();
 
-            // Allocate memory
+            // Host-visible memory is always coherent, so that a mapping needs no flush or invalidate; a read-back
+            // Buffer prefers memory the CPU caches
             var memoryProperties = VkMemoryPropertyFlags.DeviceLocal;
-            if (bufferDescription.Usage == GraphicsResourceUsage.Staging || Usage == GraphicsResourceUsage.Dynamic)
+            var preferredProperties = VkMemoryPropertyFlags.None;
+            if (CpuAccess is CpuAccess.Write or CpuAccess.Read)
             {
                 memoryProperties = VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent;
                 IsHostVisibleHeap = true;
             }
+            if (CpuAccess == CpuAccess.Read)
+                preferredProperties = VkMemoryPropertyFlags.HostCached;
 
             GraphicsDevice.NativeDeviceApi.vkGetBufferMemoryRequirements(NativeBuffer, out var memoryRequirements);
 
-            AllocateMemory(memoryProperties, memoryRequirements);
+            AllocateMemory(memoryProperties, memoryRequirements, preferredProperties);
 
             if (NativeMemory != VkDeviceMemory.Null)
             {
@@ -317,61 +342,59 @@ namespace Stride.Graphics
             }
 
             // Without data or a clear, the contents stay undefined and nothing is submitted
-            if (SizeInBytes > 0 && (dataPointer != IntPtr.Zero || clearContents))
+            if (SizeInBytes > 0 && (dataPointer != IntPtr.Zero || clearContents) && IsHostVisibleHeap)
             {
-                var commandBuffer = GraphicsDevice.NativeCopyCommandPools.Value.GetObject(GraphicsDevice.CopyFence.GetCompletedValue());
-
-                var beginInfo = new VkCommandBufferBeginInfo { sType = VkStructureType.CommandBufferBeginInfo, flags = VkCommandBufferUsageFlags.OneTimeSubmit };
-                GraphicsDevice.NativeDeviceApi.vkBeginCommandBuffer(commandBuffer, &beginInfo);
-
-                // Copy to upload buffer
-                GraphicsDevice.UploadBufferLease uploadLease = null;
+                // Host-visible memory is written by the host, so that no submission writes it after Buffer.Map: the
+                // submissions that read it see what the host wrote before them
+                void* hostMemory;
+                GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(NativeMemory, 0, (ulong) SizeInBytes, VkMemoryMapFlags.None, &hostMemory));
+                if (dataPointer != IntPtr.Zero)
+                    MemoryUtilities.CopyWithAlignmentFallback(hostMemory, (void*) dataPointer, (uint) SizeInBytes);
+                else
+                    new Span<byte>(hostMemory, SizeInBytes).Clear();
+                GraphicsDevice.NativeDeviceApi.vkUnmapMemory(NativeMemory);
+                WriteSyncPoint = default;
+            }
+            else if (SizeInBytes > 0 && (dataPointer != IntPtr.Zero || clearContents))
+            {
+                var uploader = GraphicsDevice.Uploader;
+                var lane = uploader.LaneFor(SizeInBytes);
+                UploadBuffer uploadBuffer = null;
+                var uploadOffset = 0;
                 if (dataPointer != IntPtr.Zero)
                 {
-                    if (Usage == GraphicsResourceUsage.Dynamic)
-                    {
-                        void* uploadMemory;
-                        GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkMapMemory(NativeMemory, 0, (ulong) SizeInBytes, VkMemoryMapFlags.None, &uploadMemory));
-                        MemoryUtilities.CopyWithAlignmentFallback(uploadMemory, (void*) dataPointer, (uint) SizeInBytes);
-                        GraphicsDevice.NativeDeviceApi.vkUnmapMemory(NativeMemory);
-                    }
-                    else
-                    {
-                        var sizeInBytes = bufferDescription.SizeInBytes;
-                        var uploadMemory = GraphicsDevice.AllocateUploadBuffer(sizeInBytes, out var uploadResource, out var uploadOffset, out uploadLease);
+                    var uploadMemory = lane.AllocateUploadMemory(SizeInBytes, alignment: 0, out uploadBuffer, out uploadOffset);
+                    MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) dataPointer, (uint) SizeInBytes);
+                }
 
-                        MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) dataPointer, (uint) sizeInBytes);
+                lock (uploader.Lock)
+                {
+                    var commandBuffer = lane.Record();
+
+                    if (uploadBuffer is not null)
+                    {
+                        var uploadResource = uploadBuffer.Buffer;
 
                         // Barrier
                         PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, commandBuffer, bufferBarriers: [
-                            PipelineBarriers.BufferBarrier(uploadResource, VkPipelineStageFlags.Host, VkAccessFlags.HostWrite, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferRead, (ulong) uploadOffset, (ulong) sizeInBytes)]);
+                            PipelineBarriers.BufferBarrier(uploadResource, VkPipelineStageFlags.Host, VkAccessFlags.HostWrite, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferRead, (ulong) uploadOffset, (ulong) SizeInBytes)]);
 
                         // Copy
                         var bufferCopy = new VkBufferCopy
                         {
                             srcOffset = (uint) uploadOffset,
                             dstOffset = 0,
-                            size = (uint) sizeInBytes
+                            size = (uint) SizeInBytes
                         };
                         GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(commandBuffer, uploadResource, NativeBuffer, 1, &bufferCopy);
                     }
+                    else
+                    {
+                        GraphicsDevice.NativeDeviceApi.vkCmdFillBuffer(commandBuffer, NativeBuffer, 0, NativeSizeInBytes, 0);
+                    }
+
+                    lane.AddBuffer(this, NativeBuffer, NativeAccessMask, SizeInBytes, uploadBuffer);
                 }
-                else
-                {
-                    GraphicsDevice.NativeDeviceApi.vkCmdFillBuffer(commandBuffer, NativeBuffer, 0, NativeSizeInBytes, 0);
-                }
-
-                // Barrier
-                var dstStages = CommandList.FixStagesForAccess(NativePipelineStageMask, NativeAccessMask);
-                PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, commandBuffer, bufferBarriers: [
-                    PipelineBarriers.BufferBarrier(NativeBuffer, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferWrite, dstStages, NativeAccessMask)]);
-
-                var copySyncPoint = GraphicsDevice.ExecuteAndWaitCopyQueueGPU(commandBuffer, this);
-                GraphicsDevice.NativeCopyCommandPools.Value.RecycleObject(copySyncPoint.Value, commandBuffer);
-
-                // Done writing the upload buffer: a replaced one is collected only once the GPU is done with it
-                if (uploadLease != null)
-                    GraphicsDevice.ReleaseUploadBuffer(uploadLease);
             }
             else
             {

@@ -15,6 +15,8 @@ using Stride.Games;
 #endif
 
 #if STRIDE_PLATFORM_IOS
+using System.Numerics;
+using Stride.Input;
 using UIKit;
 #endif
 
@@ -127,12 +129,12 @@ namespace Stride.Graphics.Regression
 
                     Logger.Info(@"Starting activity");
 #if STRIDE_PLATFORM_IOS
-                    // Marshal to the iOS main thread: SDL_Init/SDL_CreateWindow + UIKit gesture
-                    // recognizer setup must run on the main thread. InvokeOnMainThread blocks
-                    // the calling (test) thread until the lambda returns, and the lambda contains
-                    // the blocking game.Run call — so test-thread synchronization is implicit.
-                    // game.Exit() (called by the test or by the edge-swipe gesture handler) ends
-                    // the game loop, the lambda returns, control flows back to the test thread.
+                    // Marshal to the iOS main thread: SDL_Init/SDL_CreateWindow must run on the main
+                    // thread. InvokeOnMainThread blocks the calling (test) thread until the lambda
+                    // returns, and the lambda contains the blocking game.Run call — so test-thread
+                    // synchronization is implicit. game.Exit() (called by the test or by the
+                    // EdgeSwipeExit game system) ends the game loop, the lambda returns, control
+                    // flows back to the test thread.
                     // Avalonia.iOS's run loop is paused while we hold the main thread; that's fine
                     // for an interactive test session (the user is looking at the game, not the
                     // runner UI). When the SDL window is disposed, iOS makes Avalonia's window key
@@ -142,26 +144,14 @@ namespace Stride.Graphics.Regression
                     UIApplication.SharedApplication.InvokeOnMainThread(() =>
                     {
                         Stride.Graphics.SDL.Window sdlWindow = null;
-                        UIWindow keyWindow = null;
-                        UIScreenEdgePanGestureRecognizer swipe = null;
                         try
                         {
                             // SDL2 detects the already-running UIApplication (Avalonia.iOS) and
                             // creates only a new UIWindow rather than installing its own delegate.
                             sdlWindow = new Stride.Graphics.SDL.Window("Stride Tests");
 
-                            // iOS-standard left-edge swipe to exit (mirrors Android's system back
-                            // gesture). Attach to the now-key window — that's SDL's window since
-                            // SDL_CreateWindow makes the new window key on creation.
-                            keyWindow = UIApplication.SharedApplication.KeyWindow;
-                            if (keyWindow != null)
-                            {
-                                swipe = new UIScreenEdgePanGestureRecognizer(g =>
-                                {
-                                    if (g.State == UIGestureRecognizerState.Ended) game.Exit();
-                                }) { Edges = UIRectEdge.Left };
-                                keyWindow.AddGestureRecognizer(swipe);
-                            }
+                            // A swipe in from the left edge of the game picture exits, as Android's back gesture does.
+                            game.GameSystems.Add(new EdgeSwipeExit(game));
 
                             var gameContext = new GameContextiOS(sdlWindow);
                             game.Run(gameContext);  // blocks main thread; returns on game.Exit()
@@ -169,7 +159,10 @@ namespace Stride.Graphics.Regression
                         catch (Exception ex) { runError = ex; }
                         finally
                         {
-                            if (keyWindow != null && swipe != null) keyWindow.RemoveGestureRecognizer(swipe);
+                            // Dispose on the main thread; this also removes the platform's app-lifecycle observers.
+                            // Swallow Dispose so the Run exception (if any) propagates.
+                            try { game.Dispose(); } catch { }
+                            // Already disposed by the game window on exit (GameWindowSDL.Destroy); a second Dispose does nothing.
                             sdlWindow?.Dispose();
                         }
                     });
@@ -219,6 +212,81 @@ namespace Stride.Graphics.Regression
                 System.Threading.Thread.Sleep(50);
             }
             Logger.Warning("No scene connected after 10 s.");
+        }
+
+        // Exits the game on a swipe in from the left edge of the game picture: once the finger passes ExitDistance, or when it
+        // lifts after a quick, mostly horizontal flick to the right. It reads Stride's pointer input
+        // (normalized, in the game's current orientation): a UIKit edge recognizer judges edges by the window's
+        // orientation when it was added, and its action does not run while game.Run holds the main thread.
+        private sealed class EdgeSwipeExit : GameSystemBase
+        {
+            private const float EdgeWidth = 0.04f;
+            private const float ExitDistance = 0.33f;
+            // A flick goes at least this far (in screen widths), at this average speed (widths per second), and no steeper.
+            private const float FlickMinDistance = 0.08f;
+            private const float FlickMinSpeed = 0.5f;
+            private const float FlickMaxSlope = 0.5f;
+            private readonly Game game;
+            private int? swipePointerId;
+            private Vector2 swipeStart;
+            private TimeSpan swipeTime;
+
+            public EdgeSwipeExit(Game game) : base(game.Services)
+            {
+                this.game = game;
+                Enabled = true;
+                // After the input system and the scripts, so it reads this frame's pointer events.
+                UpdateOrder = int.MaxValue;
+            }
+
+            public override void Update(GameTime gameTime)
+            {
+                var input = game.Input;
+                if (input is null)
+                    return;
+                foreach (var pointerEvent in input.PointerEvents)
+                {
+                    switch (pointerEvent.EventType)
+                    {
+                        case PointerEventType.Pressed when swipePointerId is null && pointerEvent.Position.X < EdgeWidth:
+                            swipePointerId = pointerEvent.PointerId;
+                            swipeStart = pointerEvent.AbsolutePosition;
+                            swipeTime = TimeSpan.Zero;
+                            break;
+                        case PointerEventType.Moved when pointerEvent.PointerId == swipePointerId:
+                            swipeTime += pointerEvent.DeltaTime;
+                            if (pointerEvent.Position.X > ExitDistance)
+                            {
+                                swipePointerId = null;
+                                game.Exit();
+                                return;
+                            }
+                            break;
+                        case PointerEventType.Released when pointerEvent.PointerId == swipePointerId:
+                            swipePointerId = null;
+                            swipeTime += pointerEvent.DeltaTime;
+                            if (IsFlick(pointerEvent))
+                            {
+                                game.Exit();
+                                return;
+                            }
+                            break;
+                        case PointerEventType.Canceled when pointerEvent.PointerId == swipePointerId:
+                            swipePointerId = null;
+                            break;
+                    }
+                }
+            }
+
+            // DeltaTime is the time since the pointer's previous event, so swipeTime is the time since the press.
+            private bool IsFlick(PointerEvent release)
+            {
+                var move = release.AbsolutePosition - swipeStart;
+                var distance = move.X / release.Pointer.SurfaceSize.X;
+                return distance >= FlickMinDistance
+                    && Math.Abs(move.Y) <= move.X * FlickMaxSlope
+                    && distance >= FlickMinSpeed * (float)swipeTime.TotalSeconds;
+            }
         }
 #endif
     }

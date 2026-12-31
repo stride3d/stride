@@ -139,12 +139,188 @@ public sealed class DotNetNewTemplateRegistry : IDisposable
             await bootstrapper.UninstallTemplatePackagesAsync(stale, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Installs the third-party template package at <paramref name="source"/> (kept as it is when
+    /// <see cref="IsUnchangedAsync"/>), unless one of its templates has an identity of <paramref name="taken"/>: the
+    /// package is then uninstalled (an earlier run may have installed it) and the result names the clash. The registry
+    /// cannot hold two templates of one identity safely (instantiation finds a template by identity), and a package
+    /// cannot be installed with some of its templates left out, so whoever took the identity first wins: the caller
+    /// fills <paramref name="taken"/> with Stride's packages, then passes the third-party ones in id order. The
+    /// identities are read from the package's files (see <see cref="ReadTemplateIdentities"/>), since the template cache
+    /// keeps one template per identity.
+    /// </summary>
+    /// <param name="source">The package folder, or a .nupkg file.</param>
+    /// <param name="taken">The identities served already, with the source that serves each; the package's own are added when it is installed.</param>
+    /// <param name="cancellationToken">Stops the install.</param>
+    public async Task<ThirdPartyInstallResult> InstallThirdPartyPackageAsync(string source, IDictionary<string, string> taken, CancellationToken cancellationToken = default)
+    {
+        var own = ReadTemplateIdentities(source);
+        foreach (var identity in own)
+        {
+            if (!taken.TryGetValue(identity, out var otherSource))
+                continue;
+            await UninstallAsync(source, cancellationToken).ConfigureAwait(false);
+            return new ThirdPartyInstallResult(false, identity, otherSource, []);
+        }
+
+        if (!await IsUnchangedAsync(source, cancellationToken).ConfigureAwait(false))
+        {
+            var (success, diagnostics) = await InstallPackageAsync(source, cancellationToken).ConfigureAwait(false);
+            if (!success)
+                return new ThirdPartyInstallResult(false, null, null, diagnostics);
+        }
+        foreach (var identity in own)
+            taken.TryAdd(identity, source);
+        return new ThirdPartyInstallResult(true, null, null, []);
+    }
+
+    /// <summary>
+    /// The template identities <paramref name="sources"/> serve, with the source of each, for
+    /// <see cref="InstallThirdPartyPackageAsync"/>.
+    /// </summary>
+    public static Dictionary<string, string> TakenBy(IEnumerable<string> sources)
+    {
+        var taken = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var source in sources)
+        {
+            foreach (var identity in ReadTemplateIdentities(source))
+                taken.TryAdd(identity, source);
+        }
+        return taken;
+    }
+
+    /// <summary>
+    /// The identities of the templates of the package at <paramref name="source"/> (a folder, or a .nupkg file): the
+    /// <c>identity</c> of each of its <c>template.json</c> files, wherever it is (see <see cref="TemplatePackageRule.IsTemplateConfigFile"/>).
+    /// A file that cannot be read is skipped: the install reports it.
+    /// </summary>
+    public static IReadOnlyList<string> ReadTemplateIdentities(string source)
+    {
+        var identities = new List<string>();
+        try
+        {
+            if (Directory.Exists(source))
+            {
+                // .template.config is a hidden folder on Unix, which the default options skip
+                var options = new EnumerationOptions { RecurseSubdirectories = true, MatchCasing = MatchCasing.CaseInsensitive, AttributesToSkip = 0 };
+                foreach (var file in Directory.EnumerateFiles(source, TemplatePackageRule.TemplateConfigFileName, options))
+                {
+                    if (IdentityOf(File.ReadAllText(file)) is { } identity)
+                        identities.Add(identity);
+                }
+            }
+            else if (File.Exists(source))
+            {
+                using var zip = System.IO.Compression.ZipFile.OpenRead(source);
+                foreach (var entry in zip.Entries)
+                {
+                    if (!TemplatePackageRule.IsTemplateConfigFile(entry.FullName))
+                        continue;
+                    using var reader = new StreamReader(entry.Open());
+                    if (IdentityOf(reader.ReadToEnd()) is { } identity)
+                        identities.Add(identity);
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            // Unreadable: the install reports it
+        }
+        return identities;
+
+        static string? IdentityOf(string json)
+        {
+            try
+            {
+                return JsonNode.Parse(json, documentOptions: new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true })?["identity"]?.GetValue<string>();
+            }
+            catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or FormatException)
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether the package at <paramref name="source"/> is installed and its .nupkg (the file itself, or the one at the
+    /// top of the extracted folder) has not changed since. A folder without a .nupkg counts as unchanged once installed.
+    /// </summary>
+    public async Task<bool> IsUnchangedAsync(string source, CancellationToken cancellationToken = default)
+    {
+        var installed = (await bootstrapper.GetTemplatePackagesAsync(cancellationToken).ConfigureAwait(false))
+            .FirstOrDefault(package => MountPointMatches(package.MountPointUri, source));
+        if (installed is null)
+            return false;
+
+        var nupkgFile = File.Exists(source)
+            ? source
+            : Directory.Exists(source) ? Directory.EnumerateFiles(source, "*.nupkg", SearchOption.TopDirectoryOnly).FirstOrDefault() : null;
+        var nupkgTime = nupkgFile != null ? File.GetLastWriteTimeUtc(nupkgFile) : DateTime.MinValue;
+        return installed.LastChangeTime >= nupkgTime;
+    }
+
+    private async Task UninstallAsync(string source, CancellationToken cancellationToken)
+    {
+        var packages = (await bootstrapper.GetManagedTemplatePackagesAsync(cancellationToken).ConfigureAwait(false))
+            .Where(package => MountPointMatches(package.MountPointUri, source))
+            .ToList();
+        if (packages.Count > 0)
+            await bootstrapper.UninstallTemplatePackagesAsync(packages, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Whether the registry's <paramref name="mountPointUri"/> is the package installed from <paramref name="source"/>: the
+    /// same folder, or, for a .nupkg (the registry mounts its own copy), the same file name.
+    /// </summary>
+    public static bool MountPointMatches(string mountPointUri, string source)
+    {
+        if (File.Exists(source))
+            return string.Equals(Path.GetFileName(mountPointUri), Path.GetFileName(source), StringComparison.OrdinalIgnoreCase);
+        return string.Equals(NormalizeFolder(mountPointUri), NormalizeFolder(source), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The id of the package mounted at <paramref name="mountPointUri"/>: a candidate's, else the id folder of NuGet's
+    /// global packages folder layout (<c>&lt;id&gt;/&lt;version&gt;</c>), spelled as the host pins it when it is one of the
+    /// host's own (NuGet writes the folder in lower case). A loose .nupkg is named by its file name.
+    /// </summary>
+    public static string PackageIdOf(string mountPointUri, IEnumerable<TemplatePackageCandidate> candidates, IReadOnlySet<string> pinnedIds)
+    {
+        var candidate = candidates.FirstOrDefault(candidate => MountPointMatches(mountPointUri, candidate.InstallSource));
+        if (candidate is not null)
+            return candidate.Id;
+        var trimmed = mountPointUri.TrimEnd('\\', '/');
+        if (trimmed.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase))
+            return Path.GetFileName(trimmed);
+        if (Path.GetFileName(Path.GetDirectoryName(trimmed)) is not { Length: > 0 } folder)
+            return trimmed;
+        return pinnedIds.FirstOrDefault(pinned => string.Equals(pinned, folder, StringComparison.OrdinalIgnoreCase)) ?? folder;
+    }
+
+    private static string NormalizeFolder(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(path).TrimEnd('\\', '/');
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return path.TrimEnd('\\', '/');
+        }
+    }
+
     /// <summary>Enumerates all available templates (across all installed packages).</summary>
     public async Task<IReadOnlyList<ITemplateInfo>> GetTemplatesAsync(CancellationToken cancellationToken = default)
     {
         var templates = await bootstrapper.GetTemplatesAsync(cancellationToken).ConfigureAwait(false);
         return templates.ToList();
     }
+
+    /// <summary>The templates of the package installed from <paramref name="source"/> (see <see cref="MountPointMatches"/>).</summary>
+    public async Task<IReadOnlyList<ITemplateInfo>> GetTemplatesOfAsync(string source, CancellationToken cancellationToken = default)
+        => (await GetTemplatesAsync(cancellationToken).ConfigureAwait(false))
+            .Where(template => MountPointMatches(template.MountPointUri, source))
+            .ToList();
 
     /// <summary>
     /// Returns the bootstrapper's last-deployment timestamp for the package whose identifier
@@ -190,3 +366,14 @@ public sealed class DotNetNewTemplateRegistry : IDisposable
         bootstrapper.Dispose();
     }
 }
+
+#nullable enable
+/// <summary>
+/// The outcome of <see cref="DotNetNewTemplateRegistry.InstallThirdPartyPackageAsync"/>.
+/// </summary>
+/// <param name="Installed">Whether the package is installed in the registry.</param>
+/// <param name="ConflictIdentity">The identity of the template that kept it out, or null.</param>
+/// <param name="ConflictSource">The mount point of the installed package that serves that identity, or null.</param>
+/// <param name="Diagnostics">The errors of a failed install.</param>
+public sealed record ThirdPartyInstallResult(bool Installed, string? ConflictIdentity, string? ConflictSource, IReadOnlyList<string> Diagnostics);
+#nullable restore

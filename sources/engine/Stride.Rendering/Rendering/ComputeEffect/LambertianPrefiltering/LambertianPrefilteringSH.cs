@@ -7,6 +7,7 @@ using Stride.Core.Mathematics;
 using Stride.Graphics;
 using Stride.Rendering.Images;
 using Buffer = Stride.Graphics.Buffer;
+using System.Numerics;
 
 namespace Stride.Rendering.ComputeEffect.LambertianPrefiltering
 {
@@ -132,9 +133,9 @@ namespace Stride.Rendering.ComputeEffect.LambertianPrefiltering
 
             // Get the data out of the final buffer
             var sizeResult = coefficientsCount * sumsToPerfomRemaining * PixelFormat.R32G32B32A32_Float.SizeInBytes;
-            var stagedBuffer = NewScopedBuffer(new BufferDescription(sizeResult, BufferFlags.None, GraphicsResourceUsage.Staging));
+            var stagedBuffer = NewScopedBuffer(new BufferDescription(sizeResult, BufferFlags.None, CpuAccess.Read));
             context.CommandList.CopyRegion(secondPassInputBuffer, 0, new ResourceRegion(0, 0, 0, sizeResult, 1, 1), stagedBuffer, 0);
-            var finalsValues = stagedBuffer.GetData<Vector4>(context.CommandList);
+            var finalsValues = stagedBuffer.ReadBack<Vector4>(context.CommandList).Wait();
 
             // performs last possible additions, normalize the result and store it in the SH
             for (var c = 0; c < coefficientsCount; c++)

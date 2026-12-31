@@ -20,18 +20,14 @@ public partial struct TextureDescription
     ///   The number of array slices for the Texture.
     ///   The default value is 1, indicating the Texture is not a Texture Array.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Default"/>, meaning it will need read/write access by the GPU.
-    /// </param>
     /// <param name="textureOptions">
     ///   A combination of flags indicating options about the creation of the Texture, like creating it as a shared resource.
     ///   The default value is <see cref="TextureOptions.None"/>.
     /// </param>
     /// <returns>A new description for a two-dimensional Texture.</returns>
-    public static TextureDescription New2D(int width, int height, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, GraphicsResourceUsage usage = GraphicsResourceUsage.Default, TextureOptions textureOptions = TextureOptions.None)
+    public static TextureDescription New2D(int width, int height, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, TextureOptions textureOptions = TextureOptions.None)
     {
-        return New2D(width, height, MipMapCount.One, format, textureFlags, arraySize, usage, MultisampleCount.None, textureOptions);
+        return New2D(width, height, MipMapCount.One, format, textureFlags, arraySize, MultisampleCount.None, textureOptions);
     }
 
     /// <summary>
@@ -61,10 +57,6 @@ public partial struct TextureDescription
     ///   The number of array slices for the Texture.
     ///   The default value is 1, indicating the Texture is not a Texture Array.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Default"/>, meaning it will need read/write access by the GPU.
-    /// </param>
     /// <param name="multisampleCount">
     ///   The number of samples per texel the Texture will have.
     ///   The default value is <see cref="MultisampleCount.None"/>, indicating a non-multisampled Texture.
@@ -74,16 +66,13 @@ public partial struct TextureDescription
     ///   The default value is <see cref="TextureOptions.None"/>.
     /// </param>
     /// <returns>A new description for a two-dimensional Texture.</returns>
-    public static TextureDescription New2D(int width, int height, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, GraphicsResourceUsage usage = GraphicsResourceUsage.Default, MultisampleCount multisampleCount = MultisampleCount.None, TextureOptions textureOptions = TextureOptions.None)
+    public static TextureDescription New2D(int width, int height, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, int arraySize = 1, MultisampleCount multisampleCount = MultisampleCount.None, TextureOptions textureOptions = TextureOptions.None)
     {
-        return New2D(width, height, format, textureFlags, mipCount, arraySize, usage, multisampleCount, textureOptions);
+        return New2D(width, height, format, textureFlags, mipCount, arraySize, multisampleCount, textureOptions);
     }
 
-    private static TextureDescription New2D(int width, int height, PixelFormat format, TextureFlags textureFlags, int mipCount, int arraySize, GraphicsResourceUsage usage, MultisampleCount multisampleCount, TextureOptions textureOptions = TextureOptions.None)
+    private static TextureDescription New2D(int width, int height, PixelFormat format, TextureFlags textureFlags, int mipCount, int arraySize, MultisampleCount multisampleCount, TextureOptions textureOptions = TextureOptions.None)
     {
-        if (textureFlags.HasFlag(TextureFlags.UnorderedAccess))
-            usage = GraphicsResourceUsage.Default;
-
         var desc = new TextureDescription
         {
             Dimension = TextureDimension.Texture2D,
@@ -95,7 +84,6 @@ public partial struct TextureDescription
             Flags = textureFlags,
             Format = format,
             MipLevelCount = Texture.CalculateMipMapCount(mipCount, width, height),
-            Usage = Texture.GetUsageWithFlags(usage, textureFlags),
             Options = textureOptions
         };
         return desc;

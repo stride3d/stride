@@ -14,6 +14,7 @@ using Stride.Rendering;
 using Stride.Rendering.Compositing;
 using Stride.Rendering.Images;
 using Stride.Rendering.Sprites;
+using System.Numerics;
 
 namespace Stride.Engine.Tests;
 
@@ -112,7 +113,7 @@ public class ForwardRendererMsaaTransparentDepthTest : EngineTestBase
                 spriteBatch.End();
             }
 
-            var data = target.GetData<float>(commandList);
+            var data = target.ReadBack<float>(commandList).Wait();
             Center = data[target.Height / 2 * target.Width + target.Width / 2];
             Corner = data[0];
             Captured = true;

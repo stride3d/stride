@@ -5,6 +5,7 @@ using Xunit;
 
 using Stride.Core.Mathematics;
 using Stride.Graphics.Regression;
+using System.Numerics;
 
 namespace Stride.Graphics.Tests;
 
@@ -142,7 +143,7 @@ public class TestTextureCommonBarrier : GraphicTestGameBase
 
     private static void AssertFilled(Texture target, CommandList commandList)
     {
-        foreach (var pixel in target.GetData<Vector4>(commandList))
+        foreach (var pixel in target.ReadBack<Vector4>(commandList).Wait())
         {
             Assert.Equal(new Vector4(FillColor.R, FillColor.G, FillColor.B, FillColor.A), pixel);
         }

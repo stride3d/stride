@@ -17,14 +17,10 @@ public partial struct TextureDescription
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Default"/>, meaning it will need read/write access by the GPU.
-    /// </param>
     /// <returns>A new description for a three-dimensional Texture.</returns>
-    public static TextureDescription New3D(int width, int height, int depth, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+    public static TextureDescription New3D(int width, int height, int depth, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource)
     {
-        return New3D(width, height, depth, MipMapCount.One, format, textureFlags, usage);
+        return New3D(width, height, depth, MipMapCount.One, format, textureFlags);
     }
 
     /// <summary>
@@ -51,17 +47,13 @@ public partial struct TextureDescription
     ///   (i.e. how it is bound, how can it be read / written, etc.).
     ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
     /// </param>
-    /// <param name="usage">
-    ///   A combination of flags determining how the Texture will be used during rendering.
-    ///   The default is <see cref="GraphicsResourceUsage.Default"/>, meaning it will need read/write access by the GPU.
-    /// </param>
     /// <returns>A new description for a three-dimensional Texture.</returns>
-    public static TextureDescription New3D(int width, int height, int depth, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource, GraphicsResourceUsage usage = GraphicsResourceUsage.Default)
+    public static TextureDescription New3D(int width, int height, int depth, MipMapCount mipCount, PixelFormat format, TextureFlags textureFlags = TextureFlags.ShaderResource)
     {
-        return New3D(width, height, depth, format, textureFlags, mipCount, usage);
+        return New3D(width, height, depth, format, textureFlags, mipCount);
     }
 
-    private static TextureDescription New3D(int width, int height, int depth, PixelFormat format, TextureFlags flags, int mipCount, GraphicsResourceUsage usage)
+    private static TextureDescription New3D(int width, int height, int depth, PixelFormat format, TextureFlags flags, int mipCount)
     {
         var desc = new TextureDescription
         {
@@ -71,7 +63,6 @@ public partial struct TextureDescription
             Flags = flags,
             Format = format,
             MipLevelCount = Texture.CalculateMipMapCount(mipCount, width, height, depth),
-            Usage = Texture.GetUsageWithFlags(usage, flags),
             ArraySize = 1,
             Dimension = TextureDimension.Texture3D,
             MultisampleCount = MultisampleCount.None

@@ -86,6 +86,7 @@ public class EffectCodeWriter : ShaderWriter
         WriteLine("using Stride.Rendering;");
         WriteLine("using Stride.Graphics;");
         WriteLine("using Stride.Shaders;");
+        WriteLine("using System.Numerics;");
         WriteLine("using Stride.Core.Mathematics;");
         WriteLine("using Buffer = Stride.Graphics.Buffer;");
         WriteLine();
@@ -226,7 +227,7 @@ public class EffectCodeWriter : ShaderWriter
         // A bool of a cbuffer takes 4 bytes, as an int. Effect.UpdateValueBindingKey creates the same key types from the reflection.
         VectorType { BaseType.Type: Scalar.Int or Scalar.UInt or Scalar.Boolean, Size: var n } => $"Int{n}",
         VectorType => null,
-        MatrixType { Rows: 4, Columns: 4, BaseType.Type: Scalar.Float or Scalar.Half } => "Matrix",
+        MatrixType { Rows: 4, Columns: 4, BaseType.Type: Scalar.Float or Scalar.Half } => "Matrix4x4",
         MatrixType => null,
         ArrayType a => ToCSharpType(a.BaseType) is { } element ? $"{element}[]" : null,
         BufferType or StructuredBufferType or AppendStructuredBufferType or ConsumeStructuredBufferType or ByteAddressBufferType => "Buffer",
@@ -595,7 +596,7 @@ public class EffectCodeWriter : ShaderWriter
         }
         else if (MatrixType.Types.TryGetValue(typeName.Name, out var m) && m is { Columns: 4, Rows: 4, BaseType.Type: Scalar.Float })
         {
-            Write("Matrix");
+            Write("Matrix4x4");
         }
         else if (typeName.Type is BufferType or StructuredBufferType or AppendStructuredBufferType or ConsumeStructuredBufferType or ByteAddressBufferType)
         {

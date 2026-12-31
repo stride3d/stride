@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Xunit;
 using Stride.Core.Mathematics;
 using Stride.Core.Presentation.Controls;
+using System.Numerics;
 
 namespace Stride.Core.Presentation.Tests;
 

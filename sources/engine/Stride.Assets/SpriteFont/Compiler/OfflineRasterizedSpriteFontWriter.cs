@@ -80,6 +80,7 @@ using System.Runtime.InteropServices;
 
 using Stride.Core.Mathematics;
 using Stride.Graphics.Font;
+using System.Numerics;
 
 namespace Stride.Assets.SpriteFont.Compiler
 {

@@ -11,6 +11,7 @@ using Stride.Rendering.Compositing;
 using Stride.UI.Controls;
 using Stride.UI.Panels;
 using Xunit;
+using System.Numerics;
 
 namespace Stride.UI.Tests.Regression
 {
@@ -291,7 +292,7 @@ namespace Stride.UI.Tests.Regression
 
         private void ClickOnWorldPanel()
         {
-            var panelCenter = Vector3.TransformCoordinate(Vector3.Zero, CameraComponent.ViewProjectionMatrix);
+            var panelCenter = Vector4.Transform(Vector3.Zero, CameraComponent.ViewProjectionMatrix).PerspectiveDivide();
             MouseSimulated.SetPosition(new Vector2((panelCenter.X + 1) / 2, (1 - panelCenter.Y) / 2));
             MouseSimulated.SimulateMouseDown(MouseButton.Left);
             Input.Update(new GameTime());
@@ -302,7 +303,7 @@ namespace Stride.UI.Tests.Regression
 
         private void HoverWorldPanel()
         {
-            var panelCenter = Vector3.TransformCoordinate(Vector3.Zero, CameraComponent.ViewProjectionMatrix);
+            var panelCenter = Vector4.Transform(Vector3.Zero, CameraComponent.ViewProjectionMatrix).PerspectiveDivide();
             MouseSimulated.SetPosition(new Vector2((panelCenter.X + 1) / 2, (1 - panelCenter.Y) / 2));
             Input.Update(new GameTime());
 
@@ -345,7 +346,7 @@ namespace Stride.UI.Tests.Regression
 
         private void HoverWorldPanelInTheSecondView()
         {
-            var panelCenter = Vector3.TransformCoordinate(Vector3.Zero, secondCamera.Get<Engine.CameraComponent>().ViewProjectionMatrix);
+            var panelCenter = Vector4.Transform(Vector3.Zero, secondCamera.Get<Engine.CameraComponent>().ViewProjectionMatrix).PerspectiveDivide();
             MouseSimulated.SetPosition(new Vector2((panelCenter.X + 1) / 2, (1 - panelCenter.Y) / 2));
             Input.Update(new GameTime());
 

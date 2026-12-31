@@ -119,7 +119,7 @@ public class TestUnorderedAccessBarrier : GraphicTestGameBase
             reverseIncrementEffect.Parameters.Set(UnorderedAccessReverseIncrementTestShaderKeys.Count, (uint) ElementCount);
             ((RendererBase) reverseIncrementEffect).Draw(renderDrawContext);
 
-            var values = buffer.GetData<uint>(commandList);
+            var values = buffer.ReadBack<uint>(commandList).Wait();
             int wrong = 0;
             int firstWrong = -1;
             for (uint i = 0; i < ElementCount; i++)

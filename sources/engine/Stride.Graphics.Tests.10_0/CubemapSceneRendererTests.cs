@@ -11,6 +11,7 @@ using Stride.Core.Mathematics;
 using Stride.Engine;
 using Stride.Graphics;
 using Stride.Rendering.Skyboxes;
+using System.Numerics;
 
 namespace Stride.Graphics.Tests;
 
@@ -67,7 +68,7 @@ public class CubemapSceneRendererTests : EmissiveBoxCaptureTestBase
         cubemap = CubemapSceneRenderer.GenerateCubemap(this, Vector3.Zero, CubemapSize);
 
         faces = Enumerable.Range(0, 6)
-            .Select(face => cubemap.GetData<Half4>(GraphicsContext.CommandList, arrayIndex: face))
+            .Select(face => cubemap.ReadBack<Half4>(GraphicsContext.CommandList, arrayIndex: face).Wait())
             .ToArray();
     }
 

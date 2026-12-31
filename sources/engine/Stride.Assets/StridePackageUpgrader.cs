@@ -44,14 +44,6 @@ namespace Stride.Assets
         /// </summary>
         public const string UpgraderName = "Stride";
 
-        public static readonly string DefaultGraphicsCompositorLevel9Url = "/Stride.Engine/DefaultGraphicsCompositorLevel9";
-        public static readonly string DefaultGraphicsCompositorLevel10Url = "/Stride.Engine/DefaultGraphicsCompositorLevel10";
-
-        public static readonly Guid DefaultGraphicsCompositorLevel9CameraSlot = new Guid("bbfef2cb-8c63-4cab-9caf-6ae48f44a8ba");
-        public static readonly Guid DefaultGraphicsCompositorLevel10CameraSlot = new Guid("d0a6bf72-b3cd-4bd4-94ca-69952999d537");
-
-        public static readonly Guid UpdatePlatformsTemplateId = new Guid("446B52D3-A6A8-4274-A357-736ADEA87321");
-
         /// <summary>
         /// Rewrites every <c>Stride.*</c> <c>PackageReference</c> in the csproj at
         /// <paramref name="csprojPath"/> to <see cref="CurrentVersion"/>, after renaming
@@ -293,6 +285,68 @@ namespace Stride.Assets
                 // 4.5.10: the Oculus API is gone; Meta's runtime implements OpenXR.
                 Rewrite("Use `VRApi.OpenXR` in place of `VRApi.Oculus`, whose API is gone",
                     MemberRename("Stride.VirtualReality.VRApi", "Oculus", "OpenXR")) with { MayChangeBehaviour = true },
+            ]);
+
+            // 4.6.1: Vector2, Vector3, Vector4, Quaternion, Matrix and Plane are the System.Numerics types.
+            registry.Code("4.6.1.0", [MathTypesToSystemNumerics()]);
+
+            // 4.6.2: the functions of the math types that stayed return their result, and take no ref.
+            registry.Code("4.6.2.0", [BoundingTypesAndColorsReturnTheirResult()]);
+
+            string[] textureTypes = ["Stride.Graphics.Texture", "Stride.Graphics.TextureDescription"];
+            registry.Code("4.6.3.0",
+            [
+                // 4.6.3: GraphicsResourceUsage became CpuAccess, which says how the CPU reaches the memory of a Buffer.
+                // Immutable merged into None with Default, so a test of Immutable alone stays, for the compile error; so do
+                // uses as numbers, as the values moved. A Texture has no CpuAccess: it is in GPU memory, which Default,
+                // Immutable and Dynamic gave it (SetData writes it), so their arguments and assignments go where the value
+                // certainly goes to a Texture; Staging, and a value through a variable, stay for the compile error.
+                Rewrite("Replace `GraphicsResourceUsage` with `CpuAccess`: `Default` and `Immutable` become `None`, `Dynamic` becomes `Write` and `Staging` becomes `Read`; the usage of a Texture goes where it is `Default`, `Immutable` or `Dynamic`",
+                    TypeRename("Stride.Graphics.GraphicsResourceUsage", "CpuAccess"),
+                    EnumMemberRename("Stride.Graphics.GraphicsResourceUsage", "Default", "None"),
+                    EnumMemberRename("Stride.Graphics.GraphicsResourceUsage", "Dynamic", "Write"),
+                    EnumMemberRename("Stride.Graphics.GraphicsResourceUsage", "Staging", "Read"),
+                    MemberRename("Stride.Graphics.BufferDescription", "Usage", "CpuAccess", leaveNumericUses: true),
+                    MemberRename("Stride.Graphics.Buffer", "Usage", "CpuAccess", leaveNumericUses: true),
+                    MemberRename("Stride.Graphics.Data.BufferData", "Usage", "CpuAccess", leaveNumericUses: true),
+                    ParameterRename("Stride.Graphics.BufferDescription", ".ctor", "usage", "cpuAccess"),
+                    ParameterRename("Stride.Graphics.Buffer", "New", "usage", "cpuAccess"),
+                    ParameterRename("Stride.Graphics.Buffer+Argument", "New", "usage", "cpuAccess"),
+                    ParameterRename("Stride.Graphics.Buffer+Constant", "New", "usage", "cpuAccess"),
+                    ParameterRename("Stride.Graphics.Buffer+Index", "New", "usage", "cpuAccess"),
+                    ParameterRename("Stride.Graphics.Buffer+Raw", "New", "usage", "cpuAccess"),
+                    ParameterRename("Stride.Graphics.Buffer+Typed", "New", "usage", "cpuAccess"),
+                    ParameterRename("Stride.Graphics.Buffer+Vertex", "New", "usage", "cpuAccess"),
+                    ParameterRename("Stride.Rendering.RendererCoreBase", "NewScopedTypedBuffer", "usage", "cpuAccess"),
+                    // After the renames: it removes switch labels and arms that hold their edits
+                    EnumMemberRename("Stride.Graphics.GraphicsResourceUsage", "Immutable", "None", mergedWith: "Default"),
+                    // Last: it removes arguments and assignments that hold edits of the rewrites above
+                    EnumValueRemove("Stride.Graphics.GraphicsResourceUsage", ["Default", "Immutable", "Dynamic"], textureTypes)),
+
+                // 4.6.3: with Immutable gone, a cloneable description is the description itself.
+                Rewrite(FluentCallRemove("Stride.Graphics.TextureDescription", "ToCloneableDescription")),
+
+                // 4.6.3: the BufferPool of a ResourceGroupAllocator takes its memory from CommandList.AllocateTransient: no
+                // allocator. BufferPool itself is internal now, so its own uses don't compile any more: no rewrite for them.
+                Rewrite("Remove the `allocator` argument of the `ResourceGroupAllocator` constructor",
+                    ArgumentRemove("Stride.Graphics.ResourceGroupAllocator", ".ctor", "allocator")),
+
+                // 4.6.3: ResourceGroupAllocator.Flush did nothing: the memory of the resource groups is host coherent.
+                Rewrite(FluentCallRemove("Stride.Graphics.ResourceGroupAllocator", "Flush")),
+
+                // 4.6.3: the blocking reads of Buffer and Texture are gone: ReadBack starts the copy, and Wait waits for it. A
+                // doNotWait other than false, or a used result, stays for the compile error: that code read back without waiting.
+                Rewrite("Read back with `ReadBack` and `Wait` instead of the blocking `GetData`, `GetDataAsImage` and `Save` of `Buffer` and `Texture`",
+                    GetDataToReadBack("Stride.Graphics.Buffer", withRange: true),
+                    GetDataToReadBack("Stride.Graphics.Buffer`1"),
+                    GetDataToReadBack("Stride.Graphics.Texture"),
+                    ImageReadsToReadBackImage("Stride.Graphics.Texture")),
+
+                // 4.6.3: ImageReadback no longer blocks to give the latest result. Without ForceGetLatestBlocking, a result
+                // that code got at once arrives some frames later.
+                Rewrite("Rename `ImageReadback.IsResultAvailable` to `IsReady`, and remove the assignments of `ImageReadback.ForceGetLatestBlocking`",
+                    MemberRename("Stride.Rendering.Images.ImageReadback`1", "IsResultAvailable", "IsReady"),
+                    AssignmentRemove("Stride.Rendering.Images.ImageReadback`1", "ForceGetLatestBlocking")) with { MayChangeBehaviour = true },
             ]);
 
             // Structural csproj migrations, gated by the version each change landed at. Run against the

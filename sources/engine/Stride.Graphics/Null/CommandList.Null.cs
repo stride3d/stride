@@ -4,6 +4,7 @@
 #if STRIDE_GRAPHICS_API_NULL
 
 using System;
+using System.Numerics;
 using Stride.Core.Mathematics;
 
 namespace Stride.Graphics
@@ -54,9 +55,19 @@ namespace Stride.Graphics
         /// <summary>
         ///   Closes and executes the Command List.
         /// </summary>
-        public partial void Flush()
+        public partial GpuSyncPoint Flush()
         {
             NullHelper.ToImplement();
+            return default;
+        }
+
+        /// <summary>
+        ///   Allocates memory that the CPU writes and the GPU reads during the current frame.
+        /// </summary>
+        public TransientAllocation AllocateTransient(int sizeInBytes, int alignment = 16)
+        {
+            NullHelper.ToImplement();
+            return default;
         }
 
         /// <summary>
@@ -367,16 +378,43 @@ namespace Stride.Graphics
             NullHelper.ToImplement();
         }
 
-        public void Copy(GraphicsResource source, GraphicsResource destination)
-        {
-        }
-
         public void CopyMultisample(Texture sourceMultisampleTexture, int sourceSubResource, Texture destTexture, int destSubResource, PixelFormat format = PixelFormat.None)
         {
             NullHelper.ToImplement();
         }
 
-        public void CopyRegion(GraphicsResource source, int sourceSubresource, ResourceRegion? sourecRegion, GraphicsResource destination, int destinationSubResource, int dstX = 0, int dstY = 0, int dstZ = 0)
+        private partial void CopyBufferImpl(Buffer source, long sourceOffset, Buffer destination, long destinationOffset, long size)
+        {
+            NullHelper.ToImplement();
+        }
+
+        private partial void CopyWholeTextureImpl(Texture source, Texture destination)
+        {
+            NullHelper.ToImplement();
+        }
+
+        private partial void CopyTextureImpl(Texture source, int sourceSubresource, ResourceRegion? sourceRegion, Texture destination, int destinationSubresource, int x, int y, int z)
+        {
+            NullHelper.ToImplement();
+        }
+
+        internal unsafe partial byte* MapInNewMemory(Buffer buffer)
+        {
+            NullHelper.ToImplement();
+            return null;
+        }
+
+        internal partial void UnmapNewMemory(Buffer buffer)
+        {
+            NullHelper.ToImplement();
+        }
+
+        private partial void CopyTextureToBufferImpl(Texture texture, int subresource, Buffer buffer, TextureFootprint footprint, ResourceRegion? region, TexturePlane? plane)
+        {
+            NullHelper.ToImplement();
+        }
+
+        private partial void CopyBufferToTextureImpl(Buffer buffer, TextureFootprint footprint, Texture texture, int subresource, ResourceRegion? region, TexturePlane? plane)
         {
             NullHelper.ToImplement();
         }
@@ -456,44 +494,6 @@ namespace Stride.Graphics
             NullHelper.ToImplement();
         }
 
-        // TODO GRAPHICS REFACTOR what should we do with this?
-        /// <summary>
-        ///   Maps a sub-resource of a Graphics Resource to be accessible from CPU memory, and in the process denies the GPU access to that sub-resource.
-        /// </summary>
-        /// <param name="resource">The Graphics Resource to map to CPU memory.</param>
-        /// <param name="subResourceIndex">The index of the sub-resource to get access to.</param>
-        /// <param name="mapMode">A value of <see cref="MapMode"/> indicating the way the Graphics Resource should be mapped to CPU memory.</param>
-        /// <param name="doNotWait">
-        ///   A value indicating if this method will return immediately if the Graphics Resource is still being used by the GPU for writing
-        ///   <see langword="true"/>. The default value is <see langword="false"/>, which means the method will wait until the GPU is done.
-        /// </param>
-        /// <param name="offsetInBytes">
-        ///   The offset in bytes from the beginning of the mapped memory of the sub-resource.
-        ///   Defaults to 0, which means it is mapped from the beginning.
-        /// </param>
-        /// <param name="lengthInBytes">
-        ///   The length in bytes of the memory to map from the sub-resource.
-        ///   Defaults to 0, which means the rest of the sub-resource after <paramref name="offsetInBytes"/>.
-        /// </param>
-        /// <returns>A <see cref="MappedResource"/> structure pointing to the GPU resource mapped for CPU access.</returns>
-        public unsafe partial MappedResource MapSubResource(GraphicsResource resource, int subResourceIndex, MapMode mapMode, bool doNotWait = false, int offsetInBytes = 0, int lengthInBytes = 0)
-        {
-            NullHelper.ToImplement();
-            return default;
-        }
-
-        // TODO GRAPHICS REFACTOR what should we do with this?
-        /// <summary>
-        ///   Unmaps a sub-resource of a Graphics Resource, which was previously mapped to CPU memory with <see cref="MapSubResource"/>,
-        ///   and in the process re-enables the GPU access to that sub-resource.
-        /// </summary>
-        /// <param name="mappedResource">
-        ///   A <see cref="MappedResource"/> structure identifying the sub-resource to unmap.
-        /// </param>
-        public unsafe partial void UnmapSubResource(MappedResource mappedResource)
-        {
-            NullHelper.ToImplement();
-        }
     }
 }
 

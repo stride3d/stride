@@ -2,6 +2,7 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
 using System;
+using System.Numerics;
 using System.Threading.Tasks;
 using Stride.Core.Mathematics;
 using Stride.Engine;
@@ -119,7 +120,7 @@ public abstract class EmbeddedSceneGame : Game
                 },
             },
         };
-        directionalLight.Transform.Rotation = Quaternion.BetweenDirections(new Vector3(0f, 0f, -1f), lightDirection);
+        directionalLight.Transform.Rotation = Quaternion.CreateFromDirections(new Vector3(0f, 0f, -1f), lightDirection);
         scene.Entities.Add(directionalLight);
 
         Scene = scene;
@@ -208,8 +209,7 @@ public abstract class EmbeddedSceneGame : Game
             4 => new Vector3(u, -v, 1f),
             _ => new Vector3(-u, -v, -1f),
         };
-        direction.Normalize();
-        return direction;
+        return Vector3.Normalize(direction);
     }
 
     private static Color4 EvaluateSky(Vector3 direction)

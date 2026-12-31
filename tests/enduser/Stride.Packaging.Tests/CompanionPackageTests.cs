@@ -24,6 +24,7 @@ public class CompanionPackageTests
     private const string AssetsPackageId = "StrideAssetPlugin.Assets";
     private const string CustomAssetsPackageId = "StrideAssetPlugin.CustomAssets";
     private const string ExtAssetsPackageId = "AcmeSpinPlugin.Assets";
+    private const string TemplatesPackageId = "Acme.Templates";
     private static readonly Guid SpinTemplateId = new("9C2B6F1E-4D3A-4E5B-8C7D-0A1B2C3D4E5F");
 
     /// <summary>
@@ -602,6 +603,46 @@ public class CompanionPackageTests
         Assert.Equal(PackageKind.Assets, companion.Kind);
     }
 
+    [Fact]
+    public void TemplatesCompanionIsRecordedAndNoBuildRestoresIt()
+    {
+        using var c = new Case(output, "templates-feed");
+        c.DeclareTemplatesCompanion();
+        // The pack restores the templates project and reads its id and version; the template package is in no feed
+        c.PackPlugin();
+
+        var result = c.BuildConsumer();
+        Assert.True(result.ExitCode == 0, $"Consumer build should succeed (exit {result.ExitCode}).");
+        Assert.DoesNotContain(TemplatesPackageId, result.Output);
+
+        List<PackageSession> sessions = [c.LoadConsumerSession(), c.LoadConsumerProjectSession()];
+        // The engine's Editor packages are packed on Windows only
+        if (OperatingSystem.IsWindows())
+            sessions.Add(c.LoadConsumerProjectSession(loadEditorPackages: true));
+        foreach (var session in sessions)
+        {
+            var companion = Assert.Single(session.Packages.Single(p => p.Meta.Name == "StrideAssetPlugin").CompanionPackages);
+            Assert.Equal(TemplatesPackageId, companion.Name);
+            Assert.Equal("0.1.0", companion.Version?.ToString());
+            Assert.Equal(PackageKind.Templates, companion.Kind);
+            Assert.DoesNotContain(session.Packages, p => p.Meta.Name == TemplatesPackageId);
+        }
+    }
+
+    [Fact]
+    public void TemplatesCompanionByProjectReferenceCostsTheGameNothing()
+    {
+        using var c = new Case(output, "templates-project");
+        c.DeclareTemplatesCompanion();
+        c.ReferenceRuntimeProject();
+
+        var result = c.BuildConsumer();
+
+        Assert.True(result.ExitCode == 0, $"Consumer build should succeed (exit {result.ExitCode}).");
+        Assert.DoesNotContain(TemplatesPackageId, result.Output);
+        Assert.False(File.Exists(Path.Combine(c.TemplatesDir, "obj", "project.assets.json")), "The build must not restore the templates project.");
+    }
+
     /// <summary>
     /// One temp tree per case: the plugin packed into a feed and a consumer built against it, with a packages folder of its own.
     /// </summary>
@@ -647,6 +688,22 @@ public class CompanionPackageTests
             const string engineReference = """<PackageReference Include="Stride.Engine" Version="$(StrideEngineVersion)" />""";
             File.WriteAllText(PluginProject, File.ReadAllText(PluginProject).Replace(engineReference,
                 """<StrideCompanionProject Include="..\PluginAssets\StrideAssetPlugin.Assets.csproj" />""" + Indent + engineReference));
+            Assert.Contains("StrideCompanionProject", File.ReadAllText(PluginProject));
+        }
+
+        /// <summary>The folder of the project that makes the template package.</summary>
+        public string TemplatesDir => Path.Combine(caseDir, "TemplatePackage", TemplatesPackageId);
+
+        /// <summary>The plugin's runtime names the package of its templates (the project of <see cref="TemplateAuthoringTests"/>).</summary>
+        public void DeclareTemplatesCompanion()
+        {
+            var templatePackageDir = Path.Combine(caseDir, "TemplatePackage");
+            TestEnvironment.CopyDirectory(Path.Combine(TestEnvironment.FixturesDir(), "TemplatePackage"), templatePackageDir);
+            NuGetConsumerFeed.WriteStrictNuGetConfig(templatePackageDir);
+
+            const string engineReference = """<PackageReference Include="Stride.Engine" Version="$(StrideEngineVersion)" />""";
+            File.WriteAllText(PluginProject, File.ReadAllText(PluginProject).Replace(engineReference,
+                """<StrideCompanionProject Include="..\TemplatePackage\Acme.Templates\Acme.Templates.csproj" Kind="Templates" />""" + Indent + engineReference));
             Assert.Contains("StrideCompanionProject", File.ReadAllText(PluginProject));
         }
 

@@ -5,6 +5,7 @@ using System;
 
 using Stride.Core.Mathematics;
 using Stride.Graphics;
+using System.Numerics;
 
 namespace Stride.Rendering.Images
 {
@@ -67,7 +68,7 @@ namespace Stride.Rendering.Images
 
             readback.SetInput(downTexture);
             readback.Draw(context);
-            IsResultAvailable = readback.IsResultAvailable;
+            IsResultAvailable = readback.IsReady;
             if (IsResultAvailable)
             {
                 float min = float.MaxValue;

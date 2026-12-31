@@ -29,7 +29,7 @@ namespace Stride.Graphics.Tests
                     commandList.SetRenderTargetAndViewport(null, target);
                     device.PrimitiveQuad.Draw(game.GraphicsContext, source);
 
-                    Assert.Equal(0xC0FFEEu, buffer.GetData<uint>(commandList)[0]);
+                    Assert.Equal(0xC0FFEEu, buffer.ReadBack<uint>(commandList).Wait()[0]);
                 });
         }
     }

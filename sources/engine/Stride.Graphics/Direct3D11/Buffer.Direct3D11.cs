@@ -21,6 +21,12 @@ namespace Stride.Graphics
         // Internal Direct3D 11 Buffer description
         private BufferDesc nativeDescription;
 
+        /// <summary>
+        ///   For a transient vertex Buffer on feature levels 9.x, the index Buffer with the same data that
+        ///   <see cref="CommandList.SetIndexBuffer"/> binds instead: those feature levels can't bind one Buffer as both.
+        /// </summary>
+        internal Buffer TransientIndexBuffer;
+
 
         /// <summary>
         ///   Gets the internal Direct3D 11 Buffer.
@@ -94,9 +100,9 @@ namespace Stride.Graphics
                 {
                     ByteWidth = (uint) bufferDescription.SizeInBytes,
                     StructureByteStride = (uint) bufferDescription.StructureByteStride,
-                    CPUAccessFlags = (uint) GetCpuAccessFlagsFromUsage(bufferDescription.Usage),
+                    CPUAccessFlags = (uint) GetCpuAccessFlagsFromCpuAccess(bufferDescription.CpuAccess),
                     BindFlags = 0,
-                    Usage = (Usage) bufferDescription.Usage
+                    Usage = GetUsageFromCpuAccess(bufferDescription.CpuAccess)
                 };
 
                 if (bufferDescription.BufferFlags.HasFlag(BufferFlags.ConstantBuffer))
@@ -148,14 +154,38 @@ namespace Stride.Graphics
         /// <inheritdoc/>
         protected internal override void OnDestroyed(bool immediately = false)
         {
+            if (IsMapped)
+                UnmapImpl();
+            mappedMemory = null;
+
             // As we both track the native buffer and the native device child (they are the same),
             // no need to Release() both
             SafeRelease(ref nativeBuffer);
             UnsetNativeDeviceChild();
+            DisposeTextureCopies();
 
             GraphicsDevice.RegisterBufferMemoryUsage(-SizeInBytes);
 
             base.OnDestroyed(immediately);
+        }
+
+        private unsafe partial byte* MapImpl()
+        {
+            // Only MapMemory gets here, for a Read Buffer, as the device has no GraphicsDeviceFeatures.HasBufferMapping.
+            // The map waits for the copies into it; a copy while it is mapped throws (see CommandList.CopyBufferImpl)
+            ResolvePendingTextureCopies(doNotWait: false);
+
+            MappedSubresource memory = default;
+            HResult result = GraphicsDevice.NativeDeviceContext.Handle->Map((ID3D11Resource*) nativeBuffer, Subresource: 0, Silk.NET.Direct3D11.Map.ReadWrite, MapFlags: 0, ref memory);
+            if (result.IsFailure)
+                result.Throw();
+
+            return (byte*) memory.PData;
+        }
+
+        private partial void UnmapImpl()
+        {
+            GraphicsDevice.NativeDeviceContext.Handle->Unmap((ID3D11Resource*) nativeBuffer, Subresource: 0);
         }
 
         /// <summary>

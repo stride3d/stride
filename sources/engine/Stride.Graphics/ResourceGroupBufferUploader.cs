@@ -68,7 +68,7 @@ namespace Stride.Graphics
                         // For Constant Buffers, we need to create a preallocated Buffer
                         var constantBuffer = effectBytecode.Reflection.ConstantBuffers.First(x => x.Name == layoutEntry.Key.Name);
 
-                        var bufferUsage = hasResourceRenaming ? GraphicsResourceUsage.Dynamic : GraphicsResourceUsage.Default;
+                        var bufferUsage = hasResourceRenaming ? CpuAccess.Write : CpuAccess.None;
 
                         resourceGroupBinding.ConstantBufferSlot = resourceIndex;
                         resourceGroupBinding.PreAllocatedConstantBuffer = Buffer.Constant.New(graphicsDevice, constantBuffer.Size, bufferUsage);
@@ -129,13 +129,13 @@ namespace Stride.Graphics
                     {
                         if (hasResourceRenaming)
                         {
-                            var mappedConstantBuffer = commandList.MapSubResource(preAllocatedBuffer, subResourceIndex: 0, MapMode.WriteDiscard);
+                            var mappedConstantBuffer = commandList.MapInNewMemory(preAllocatedBuffer);
 
-                            MemoryUtilities.CopyWithAlignmentFallback((void*) mappedConstantBuffer.DataBox.DataPointer,
+                            MemoryUtilities.CopyWithAlignmentFallback(mappedConstantBuffer,
                                                                       (void*) resourceGroup.ConstantBuffer.Data,
                                                                       (uint) resourceGroup.ConstantBuffer.Size);
 
-                            commandList.UnmapSubResource(mappedConstantBuffer);
+                            commandList.UnmapNewMemory(preAllocatedBuffer);
                         }
                         else
                         {

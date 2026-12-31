@@ -59,7 +59,7 @@ uint32_t GetModuleFileNameW(void* hModule, wchar_t* lpFilename, uint32_t nSize);
 uint32_t GetCurrentProcessId(void);
 uint32_t GetCurrentThreadId(void);
 void* CreateEventW(void* lpEventAttributes, int bManualReset, int bInitialState, const wchar_t* lpName);
-uint32_t WaitForSingleObject(void* hHandle, uint32_t dwMilliseconds);
+uint32_t WaitForMultipleObjects(uint32_t nCount, void* const* lpHandles, int bWaitAll, uint32_t dwMilliseconds);
 int   CloseHandle(void* hObject);
 int   CreateProcessW(const wchar_t* lpApplicationName, wchar_t* lpCommandLine, void* lpProcessAttributes,
                      void* lpThreadAttributes, int bInheritHandles, uint32_t dwCreationFlags, void* lpEnvironment,
@@ -149,7 +149,7 @@ static long on_vectored(EXCEPTION_POINTERS* info) {
     unsigned long long pid = GetCurrentProcessId();
     unsigned long long tid = GetCurrentThreadId();
 
-    // The reporter signals this once the out-of-process dump is written; we stay frozen until then so the
+    // The reporter signals this once the dump and the report are on disk; we stay frozen until then so the
     // crashing thread's context and memory remain readable across the process boundary.
     wchar_t eventName[64]; uint32_t ep = 0;
     w_puts(eventName, 64, &ep, L"Local\\StrideCrash_");
@@ -174,7 +174,9 @@ static long on_vectored(EXCEPTION_POINTERS* info) {
     STARTUPINFOW si; for (uint32_t i = 0; i < sizeof(si); i++) ((char*)&si)[i] = 0; si.cb = sizeof(si);
     PROCESS_INFORMATION pi; for (uint32_t i = 0; i < sizeof(pi); i++) ((char*)&pi)[i] = 0;
     if (CreateProcessW(nullptr, cmd, nullptr, nullptr, 0, kCreateNoWindow, nullptr, nullptr, &si, &pi)) {
-        if (ev != nullptr) WaitForSingleObject(ev, g_timeoutMs);
+        // The process handle too: a reporter that dies never signals.
+        void* handles[2] = { pi.hProcess, ev };
+        WaitForMultipleObjects(ev != nullptr ? 2 : 1, handles, 0 /* any */, g_timeoutMs);
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
     }
@@ -187,7 +189,8 @@ static long on_vectored(EXCEPTION_POINTERS* info) {
 extern "C" {
 
 // Registers the native vectored exception handler, resolved from healthy managed code (nothing resolves in the
-// fault context). The identity strings ride the reporter's command line; timeoutMs bounds the wait for it.
+// fault context). The identity strings ride the reporter's command line; timeoutMs bounds the wait for a
+// reporter that hangs.
 STRIDE_CRASH_API void stride_crash_install(const wchar_t* reporterPath, const wchar_t* dumpDir, uint32_t timeoutMs,
                                            const wchar_t* application, const wchar_t* version, const wchar_t* environment)
 {

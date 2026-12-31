@@ -3,6 +3,7 @@ using Stride.Core;
 using Stride.Core.Mathematics;
 using Stride.Engine;
 using Stride.Input;
+using System.Numerics;
 
 namespace ##Namespace##;
 
@@ -253,15 +254,15 @@ public class ##Scriptname## : SyncScript
     private void UpdateTransform()
     {
         // Get the local coordinate system
-        var rotation = Matrix.RotationQuaternion(Entity.Transform.Rotation);
+        var rotation = Matrix4x4.CreateFromQuaternion(Entity.Transform.Rotation);
 
         // Enforce the global up-vector by adjusting the local x-axis
         var right = Vector3.Cross(rotation.Forward, upVector);
         var up = Vector3.Cross(right, rotation.Forward);
 
         // Stabilize
-        right.Normalize();
-        up.Normalize();
+        right = Vector3.NormalizeSafe(right);
+        up = Vector3.NormalizeSafe(up);
 
         // Adjust pitch. Prevent it from exceeding up and down facing. Stabilize edge cases.
         var currentPitch = MathUtil.PiOverTwo - MathF.Acos(Vector3.Dot(rotation.Forward, upVector));
@@ -269,12 +270,12 @@ public class ##Scriptname## : SyncScript
 
         Vector3 finalTranslation = translation;
         finalTranslation.Z = -finalTranslation.Z;
-        finalTranslation = Vector3.TransformCoordinate(finalTranslation, rotation);
+        finalTranslation = Vector3.Transform(finalTranslation, rotation);
 
         // Move in local coordinates
         Entity.Transform.Position += finalTranslation;
 
         // Yaw around global up-vector, pitch and roll in local space
-        Entity.Transform.Rotation *= Quaternion.RotationAxis(right, pitch) * Quaternion.RotationAxis(upVector, yaw);
+        Entity.Transform.Rotation = Quaternion.Concatenate(Entity.Transform.Rotation, Quaternion.Concatenate(Quaternion.CreateFromAxisAngle(right, pitch), Quaternion.CreateFromAxisAngle(upVector, yaw)));
     }
 }

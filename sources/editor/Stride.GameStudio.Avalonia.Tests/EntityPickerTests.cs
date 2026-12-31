@@ -13,10 +13,12 @@ using Stride.Assets.Editor.ViewModels;
 using Stride.Assets.Entities;
 using Stride.Assets.Presentation.ViewModels;
 using Stride.Core;
+using Stride.Core.Assets;
 using Stride.Core.Assets.Editor.Avalonia.DragDrop;
 using Stride.Core.Assets.Editor.Avalonia.Views;
 using Stride.Core.Assets.Editor.ViewModels;
 using Stride.Core.Assets.Presentation.ViewModels;
+using Stride.Core.Assets.Quantum;
 using Stride.Core.Extensions;
 using Stride.Core.Presentation.Avalonia.Controls;
 using Stride.Core.Presentation.Quantum.ViewModels;
@@ -78,6 +80,7 @@ public sealed class EntityPickerTests
             components.Add(component, new NodeIndex(box.AssetSideEntity.Components.Count));
             scene.Fixture.Session.UndoRedoService.SetName(transaction, "Add component");
         }
+        var otherEntity = AddChildSceneWithEntity(scene);
         scene.Editor.SelectedContent.Clear();
         scene.Editor.SelectedContent.Add(box);
         var field = await ShowPropertyAsync(scene.Window, nameof(PickTargetComponent.Target));
@@ -105,6 +108,21 @@ public sealed class EntityPickerTests
         target.AddChildren([scene.Entity("Child")], AddChildModifiers.None);
         Assert.Same(scene.Entity("Child").AssetSideEntity, component.Target);
         Assert.Null(drop.GetDropTarget([scene.Fixture.Asset("ChildScene")], AddChildModifiers.None, out _));
+        // The entities of a child scene are in the same tree, but in another asset
+        Assert.Null(drop.GetDropTarget([otherEntity], AddChildModifiers.None, out _));
+    }
+
+    private static EntityViewModel AddChildSceneWithEntity(SceneTreeDropTests.SceneFixture scene)
+    {
+        var childScene = (SceneViewModel)scene.Fixture.Asset("ChildScene");
+        var root = (SceneRootViewModel)scene.Editor.HierarchyRoot;
+        using (scene.Fixture.Session.UndoRedoService.CreateTransaction())
+        {
+            var other = new EntityDesign(new Entity("Other"));
+            ((AssetCompositeHierarchyPropertyGraph<EntityDesign, Entity>)childScene.PropertyGraph!).AddPartToAsset(new AssetPartCollection<EntityDesign, Entity> { other }, other, null, 0);
+            ((IAddChildViewModel)root).AddChildren([childScene], AddChildModifiers.None);
+        }
+        return root.ChildScenes.Single().InnerSubEntities.Single();
     }
 
     private static async Task<PropertyViewItem> ShowPropertyAsync(Window window, string member)

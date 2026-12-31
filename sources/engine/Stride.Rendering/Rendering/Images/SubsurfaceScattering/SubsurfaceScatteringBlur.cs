@@ -7,6 +7,7 @@ using Stride.Graphics;
 using Stride.Rendering.Compositing;
 using Stride.Rendering.Images;
 using Stride.Rendering.Materials;
+using System.Numerics;
 
 namespace Stride.Rendering.SubsurfaceScattering
 {
@@ -138,8 +139,8 @@ namespace Stride.Rendering.SubsurfaceScattering
             Vector3 centerViewSpace = new Vector3(0.0f, 0.0f, -viewSpaceDistance);  // Negate because we are using right handed projection matrices (-Z points into the screen).
             Vector3 topRightViewSpace = new Vector3(1.0f, 1.0f, -viewSpaceDistance);
 
-            Vector3 centerClipSpace = Vector3.TransformCoordinate(centerViewSpace, renderView.Projection);
-            Vector3 topRightClipSpace = Vector3.TransformCoordinate(topRightViewSpace, renderView.Projection);
+            Vector3 centerClipSpace = Vector4.Transform(centerViewSpace, renderView.Projection).PerspectiveDivide();
+            Vector3 topRightClipSpace = Vector4.Transform(topRightViewSpace, renderView.Projection).PerspectiveDivide();
 
             Vector2 sphereDimensions = new Vector2(topRightClipSpace.X - centerClipSpace.X, topRightClipSpace.Y - centerClipSpace.Y);
             return sphereDimensions;

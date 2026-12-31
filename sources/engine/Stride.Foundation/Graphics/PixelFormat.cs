@@ -1027,5 +1027,11 @@ public enum PixelFormat
     /// <summary>ASTC LDR compressed format with a 12x12 block size (0.89 bpp).</summary>
     ASTC_12x12_UNorm = 1124,
     /// <summary>ASTC LDR sRGB compressed format with a 12x12 block size (0.89 bpp).</summary>
-    ASTC_12x12_UNorm_SRgb = 1125
+    ASTC_12x12_UNorm_SRgb = 1125,
+
+    /// <summary>
+    ///   A <strong>four-component</strong>, 32-bit <strong>unsigned normalized integer</strong> format that supports <strong>10 bits for each color channel and 2-bit alpha</strong>,
+    ///   with blue in the lowest bits. Only Vulkan has it, for screens without <see cref="R10G10B10A2_UNorm"/>, such as a 30-bit X11 screen with Mesa.
+    /// </summary>
+    B10G10R10A2_UNorm = 1126
 }

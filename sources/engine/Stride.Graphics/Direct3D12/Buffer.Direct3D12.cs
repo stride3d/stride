@@ -41,7 +41,7 @@ namespace Stride.Graphics
         ///   The Buffer is a Structured Buffer, but <c>StructureByteStride</c> is less than or equal to 0.
         /// </exception>
         /// <exception cref="InvalidOperationException">
-        ///   A Buffer with <see cref="GraphicsResourceUsage.Staging"/> cannot be created with initial data
+        ///   A Buffer with <see cref="CpuAccess.Read"/> cannot be created with initial data
         ///   (<paramref name="dataPointer"/> is not <see cref="IntPtr.Zero"/>).
         /// </exception>
         protected partial Buffer InitializeFromImpl(ref readonly BufferDescription description, BufferFlags bufferFlags, PixelFormat viewFormat, IntPtr dataPointer)
@@ -98,7 +98,30 @@ namespace Stride.Graphics
         {
             GraphicsDevice?.RegisterBufferMemoryUsage(-SizeInBytes);
 
+            // Released with the resource
+            mappedMemory = null;
+
             base.OnDestroyed(immediately);
+        }
+
+        private unsafe partial byte* MapImpl()
+        {
+            // Upload memory is written, never read: an empty read range
+            var noRead = new D3D12Range { Begin = 0, End = 0 };
+            void* memory = null;
+            HResult result = CpuAccess == CpuAccess.Write
+                ? NativeResource.Map(Subresource: 0, in noRead, ref memory)
+                : NativeResource.Map(Subresource: 0, in NullRef<D3D12Range>(), ref memory);
+
+            if (result.IsFailure)
+                result.Throw();
+
+            return (byte*) memory;
+        }
+
+        private partial void UnmapImpl()
+        {
+            NativeResource.Unmap(Subresource: 0, pWrittenRange: in NullRef<D3D12Range>());
         }
 
         /// <summary>
@@ -112,11 +135,13 @@ namespace Stride.Graphics
         ///   The Buffer is a Structured Buffer, but <c>StructureByteStride</c> is less than or equal to 0.
         /// </exception>
         /// <exception cref="InvalidOperationException">
-        ///   A Buffer with <see cref="GraphicsResourceUsage.Staging"/> cannot be created with initial data
+        ///   A Buffer with <see cref="CpuAccess.Read"/> cannot be created with initial data
         ///   (<paramref name="dataPointer"/> is not <see cref="IntPtr.Zero"/>).
         /// </exception>
         public void Recreate(IntPtr dataPointer)
         {
+            ThrowIfMapped();
+
             bool hasInitData = dataPointer != IntPtr.Zero;
 
             // Final post-init state derived from the buffer's flags. Consumed by
@@ -148,8 +173,7 @@ namespace Stride.Graphics
                 desiredResourceState |= ResourceStates.IndirectArgument;
 
             var heapType = HeapType.Default;
-            IsHostVisibleHeap = false;
-            if (Usage == GraphicsResourceUsage.Staging)
+            if (CpuAccess == CpuAccess.Read)
             {
                 // Per our own definition of staging resource (read-back only)
                 if (hasInitData)
@@ -157,13 +181,11 @@ namespace Stride.Graphics
 
                 heapType = HeapType.Readback;
                 desiredResourceState = ResourceStates.CopyDest;
-                IsHostVisibleHeap = true;
             }
-            else if (Usage == GraphicsResourceUsage.Dynamic)
+            else if (CpuAccess == CpuAccess.Write)
             {
                 heapType = HeapType.Upload;
                 desiredResourceState = ResourceStates.GenericRead;
-                IsHostVisibleHeap = true;
             }
 
             // TODO: D3D12: Move to a global allocator in bigger committed resources
@@ -186,8 +208,9 @@ namespace Stride.Graphics
             // leaks the prior ref on repeated Recreate. Avoid OnDestroyed so Destroyed doesn't fire.
             if (NativeDeviceChild.IsNotNull())
             {
-                GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.FrameFence.NextFenceValue, NativeResource);
+                GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.Frames.CurrentFrame, NativeResource);
                 UnsetNativeDeviceChild();
+                OrphanPendingUpload();
             }
 
             SetNativeDeviceChild(buffer.AsDeviceChild());
@@ -212,39 +235,21 @@ namespace Stride.Graphics
             }
             else if (heapType == HeapType.Default && hasInitData)
             {
-                // Default-heap buffer with init data: upload via the copy queue through
-                // Common → CopyDest → Common. The resource must end in Common so the first
-                // runtime enhanced Barrier can take over — non-Common initial states are
-                // rejected by the D3D12 enhanced/legacy interop check.
-                // TODO: D3D12: Move that to a shared upload heap
-                var uploadMemory = GraphicsDevice.AllocateUploadBuffer(SizeInBytes, out var uploadResource, out var uploadOffset, out var uploadLease);
+                // Buffers implicitly promote to CopyDest and decay back to Common at the end of the submission: no barriers
+                var uploader = GraphicsDevice.Uploader;
+                var lane = uploader.LaneFor(SizeInBytes);
+                var uploadMemory = lane.AllocateUploadMemory(SizeInBytes, alignment: 0, out var uploadBuffer, out var uploadOffset);
                 MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) dataPointer, (uint) SizeInBytes);
 
-                var commandList = GraphicsDevice.NativeCopyCommandList;
-
-                lock (GraphicsDevice.NativeCopyCommandListLock)
+                lock (uploader.Lock)
                 {
-                    GraphicsDevice.ResetCopyCommandList();
-
-                    // Buffers implicitly promote to CopyDest and decay back to Common at
-                    // ExecuteCommandLists — no explicit barriers needed.
-                    commandList.CopyBufferRegion(NativeResource, DstOffset: 0, uploadResource, (ulong) uploadOffset, (ulong) SizeInBytes);
-
-                    result = commandList.Close();
-
-                    if (result.IsFailure)
-                        result.Throw();
-
-                    GraphicsDevice.ExecuteAndWaitCopyQueueGPU(this);
+                    lane.Record()->CopyBufferRegion(NativeResource, DstOffset: 0, uploadBuffer.Resource, (ulong) uploadOffset, (ulong) SizeInBytes);
+                    lane.Add(this, layout: null, SizeInBytes, uploadBuffer);
                 }
-
-                // Done writing the upload buffer: a replaced one is released only once the GPU is done with it
-                GraphicsDevice.ReleaseUploadBuffer(uploadLease);
             }
 
-            // Default-heap buffers live in Common — non-default heaps live in their
-            // creation-time state (GenericRead for Upload / CopyDest for Readback) and
-            // are skipped by runtime barrier code via IsHostVisibleHeap.
+            // A default-heap Buffer starts in Common, an Upload or Readback one in the state it was created in
+            // (GenericRead or CopyDest)
             LayoutTracker.Initialize(heapType == HeapType.Default
                 ? BarrierLayout.Common
                 : BarrierMapping.ToBarrierLayout(desiredResourceState), 1);

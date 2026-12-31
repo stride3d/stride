@@ -37,6 +37,24 @@ namespace Stride.Graphics
         private ID3D11DeviceContext* nativeDeviceContext;
         private uint nativeDeviceContextVersion;
 
+        // The immediate context as ID3D11DeviceContext4, which signals GraphicsFence; null without GraphicsFence
+        private ID3D11DeviceContext4* nativeDeviceContext4;
+
+        /// <summary>
+        ///   Gets the fence the immediate context signals at <see cref="CommandList.Flush"/> and at the end of a frame, or
+        ///   <see langword="null"/> when the driver has no <c>ID3D11Fence</c>: then every <see cref="GpuSyncPoint"/> is completed.
+        /// </summary>
+        internal FenceHelper GraphicsFence { get; private set; }
+
+        // The Read Buffers the GPU copies into that the next signal of GraphicsFence follows
+        private readonly List<GraphicsResource> unsignaledWrites = [];
+
+        // The thread that uses the immediate context: the last one that created the device, began a frame or recorded a read-back
+        private int renderThreadId;
+
+        // The read-backs with a copy the CPU can't read yet, which the render thread maps once the GPU has run it
+        private readonly List<IInFlightReadback> inFlightReadbacks = [];
+
         private ID3D11InfoQueue* nativeInfoQueue;
 
         // GBV message IDs from D3D11_MESSAGE_ID, populated lazily via reflection so the scan
@@ -145,6 +163,10 @@ namespace Stride.Graphics
         {
             const int S_FALSE = 1;
 
+            BeginFrame();
+            Volatile.Write(ref renderThreadId, Environment.CurrentManagedThreadId);
+            MapCompletedReadbacks();
+
             FrameTriangleCount = 0;
             FrameDrawCalls = 0;
 
@@ -215,10 +237,22 @@ namespace Stride.Graphics
         /// </summary>
         public void End()
         {
+            EndFrame();
+
             // If this fails, it means Begin() / End() don't match, something is very wrong
             var currentDisjointQuery = currentDisjointQueries.Pop();
             nativeDeviceContext->End(currentDisjointQuery);
             disjointQueries.Enqueue(currentDisjointQuery);
+
+            TransientBuffers.EndFrame();
+            TransientBuffers.Reclaim();
+
+            // The copies of the frame complete at a sync point; the Present before has flushed the rest of the frame
+            if (unsignaledWrites.Count > 0)
+            {
+                SignalGraphics();
+                nativeDeviceContext->Flush();
+            }
 
             if (IsDebugMode)
             {
@@ -231,24 +265,110 @@ namespace Stride.Graphics
         ///   Executes a Compiled Command List.
         /// </summary>
         /// <param name="commandList">The Compiled Command List to execute.</param>
+        /// <returns>
+        ///   The sync point of the submission: once it is completed, the GPU has run the commands of the Command List.
+        /// </returns>
         /// <exception cref="NotImplementedException">Deferred CommandList execution is not implemented for Direct3D 11.</exception>"
         /// <remarks>
         ///   A Compiled Command List is a list of commands that have been recorded for execution on the Graphics Device
         ///   at a later time. This method executes the commands in the list. This is known as <em>deferred execution</em>.
         /// </remarks>
-        public void ExecuteCommandList(CompiledCommandList commandList) => throw new NotImplementedException();
+        public GpuSyncPoint ExecuteCommandList(CompiledCommandList commandList) => throw new NotImplementedException();
 
         /// <summary>
         ///   Executes multiple Compiled Command Lists.
         /// </summary>
         /// <param name="count">The number of Compiled Command Lists to execute.</param>
         /// <param name="commandLists">The Compiled Command Lists to execute.</param>
+        /// <returns>
+        ///   The sync point of the submission: once it is completed, the GPU has run the commands of the Command Lists.
+        /// </returns>
         /// <exception cref="NotImplementedException">Deferred CommandList execution is not implemented for Direct3D 11.</exception>"
         /// <remarks>
         ///   A Compiled Command List is a list of commands that have been recorded for execution on the Graphics Device
         ///   at a later time. This method executes the commands in the list. This is known as <em>deferred execution</em>.
         /// </remarks>
-        public void ExecuteCommandLists(int count, CompiledCommandList[] commandLists) => throw new NotImplementedException();
+        public GpuSyncPoint ExecuteCommandLists(int count, CompiledCommandList[] commandLists) => throw new NotImplementedException();
+
+        /// <summary>
+        ///   Gets a value indicating whether the calling thread uses the immediate context: the last thread that created the
+        ///   device, began a frame or recorded a copy into a Read Buffer. Only that thread records commands and maps resources.
+        /// </summary>
+        internal bool IsRenderThread => Environment.CurrentManagedThreadId == Volatile.Read(ref renderThreadId);
+
+        /// <summary>
+        ///   Signals <see cref="GraphicsFence"/> after the commands recorded so far, and gives the Read Buffers copied into
+        ///   since the last signal its sync point. Called on the render thread, which then flushes the context.
+        /// </summary>
+        /// <returns>The sync point of the signal, or <see langword="default"/> without <see cref="GraphicsFence"/>.</returns>
+        internal GpuSyncPoint SignalGraphics()
+        {
+            if (GraphicsFence is null)
+                return default;
+
+            var syncPoint = GraphicsFence.Signal(nativeDeviceContext4);
+            foreach (var resource in unsignaledWrites)
+            {
+                resource.WriteSyncPoint = syncPoint;
+                // Last, for the read-backs that check it on other threads
+                Volatile.Write(ref resource.UpdatingRecording, 0);
+            }
+            unsignaledWrites.Clear();
+            return syncPoint;
+        }
+
+        /// <summary>
+        ///   Records that the GPU copies into a Read Buffer: its <see cref="GraphicsResource.WriteSyncPoint"/> comes with
+        ///   the next signal of <see cref="GraphicsFence"/>, at <see cref="CommandList.Flush"/> or the end of the frame.
+        /// </summary>
+        internal void TrackGpuWrite(Buffer buffer)
+        {
+            // A thread can record outside a frame: it then has to map the copy itself
+            Volatile.Write(ref renderThreadId, Environment.CurrentManagedThreadId);
+
+            if (GraphicsFence is null || buffer.UpdatingRecording != 0)
+                return;
+
+            // The immediate context is the one recording: the fence value of the signal that ends it names it
+            buffer.UpdatingRecording = (long) GraphicsFence.NextFenceValue;
+            unsignaledWrites.Add(buffer);
+        }
+
+        /// <summary>
+        ///   A read-back with copies the CPU can't read yet. The render thread maps the Buffer of each once the GPU has
+        ///   run it, so that other threads can read it.
+        /// </summary>
+        internal interface IInFlightReadback
+        {
+            /// <summary>
+            ///   Maps the newest copy the GPU has run, if it is not mapped yet. Called on the render thread.
+            /// </summary>
+            /// <returns><see langword="true"/> once the last copy is mapped: nothing is left to map.</returns>
+            bool MapCompletedCopies();
+        }
+
+        /// <summary>
+        ///   Has the render thread map the copies of a read-back as the GPU runs them, at the start of each frame and at
+        ///   <see cref="CommandList.Flush"/>. Called on the render thread.
+        /// </summary>
+        internal void AddInFlightReadback(IInFlightReadback readback) => inFlightReadbacks.Add(readback);
+
+        /// <summary>
+        ///   Forgets a read-back that is disposed. Called on the render thread.
+        /// </summary>
+        internal void RemoveInFlightReadback(IInFlightReadback readback) => inFlightReadbacks.Remove(readback);
+
+        /// <summary>
+        ///   Maps the copies of the read-backs that the GPU has run. Called on the render thread.
+        /// </summary>
+        internal void MapCompletedReadbacks()
+        {
+            for (int i = inFlightReadbacks.Count - 1; i >= 0; i--)
+            {
+                if (inFlightReadbacks[i].MapCompletedCopies())
+                    inFlightReadbacks.RemoveAt(i);
+            }
+        }
 
         /// <summary>
         ///   Simulates a device loss: from now on, the status says <see cref="GraphicsDeviceStatus.Reset"/>.
@@ -406,6 +526,22 @@ namespace Stride.Graphics
             }
 
             IsProfilingSupported = IsDebugMode || deviceCreationFlags.HasFlag(DeviceCreationFlags.GpuMarkers);
+
+            GraphicsFence = FenceHelper.TryCreate(this, nativeDevice);
+            if (GraphicsFence is not null)
+            {
+                HResult result = nativeDeviceContext->QueryInterface(out ComPtr<ID3D11DeviceContext4> context4);
+                if (result.IsSuccess)
+                {
+                    nativeDeviceContext4 = context4.Handle;
+                }
+                else
+                {
+                    GraphicsFence.Dispose();
+                    GraphicsFence = null;
+                }
+            }
+            renderThreadId = Environment.CurrentManagedThreadId;
 
             if (IsDebugMode)
             {
@@ -758,6 +894,10 @@ namespace Stride.Graphics
             nativeDeviceContext->ClearState();
             nativeDeviceContext->Flush();
 
+            SafeRelease(ref nativeDeviceContext4);
+            GraphicsFence?.Dispose();
+            GraphicsFence = null;
+
             // The immediate context holds a reference on the device: the device is not freed while it lives
             SafeRelease(ref nativeDeviceContext);
 
@@ -787,15 +927,14 @@ namespace Stride.Graphics
 
         /// <summary>
         ///   Tags a Graphics Resource as having no alive references, meaning it should be safe to dispose it
-        ///   or discard its contents during the next <see cref="CommandList.MapSubResource"/> or <c>SetData</c> operation.
+        ///   or discard its contents during the next <see cref="Buffer.Map"/> or <c>SetData</c> operation.
         /// </summary>
         /// <param name="resourceLink">
         ///   A <see cref="GraphicsResourceLink"/> object identifying the Graphics Resource along some related allocation information.
         /// </param>
         internal partial void TagResourceAsNotAlive(GraphicsResourceLink resourceLink)
         {
-            if (resourceLink.Resource is GraphicsResource resource)
-                resource.DiscardNextMap = true;
+            // Nothing to do: each write of a Write Buffer takes new memory (D3D11_MAP_WRITE_DISCARD)
         }
     }
 }

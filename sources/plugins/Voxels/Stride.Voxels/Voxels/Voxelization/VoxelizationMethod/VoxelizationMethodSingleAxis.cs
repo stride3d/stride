@@ -15,6 +15,7 @@ using Stride.Rendering.Lights;
 using Stride.Rendering.Voxels;
 using Stride.Core.Extensions;
 using Stride.Rendering;
+using System.Numerics;
 
 
 namespace Stride.Rendering.Voxels
@@ -61,9 +62,9 @@ namespace Stride.Rendering.Voxels
         }
 
 
-        public void CollectVoxelizationPasses(VoxelizationPassList passList, IVoxelStorer storer, Matrix view, Vector3 resolution, VoxelAttribute attr, VoxelizationStage stage, bool output, bool shadows)
+        public void CollectVoxelizationPasses(VoxelizationPassList passList, IVoxelStorer storer, Matrix4x4 view, Vector3 resolution, VoxelAttribute attr, VoxelizationStage stage, bool output, bool shadows)
         {
-            var actualView = Matrix.Identity;
+            var actualView = Matrix4x4.Identity;
             if (VoxelizationAxis == Axis.Y)
             {
                 actualView.ExchangeRows(1, 2);
@@ -81,7 +82,7 @@ namespace Stride.Rendering.Voxels
             RenderView voxelizationView = VoxelizationViews[currentViewIndex];
 
             float maxRes = Math.Max(resolution.X, Math.Max(resolution.Y, resolution.Z));
-            Matrix aspectScale = Matrix.Scaling(new Vector3(resolution.X, resolution.Z, resolution.Y) / maxRes);
+            Matrix4x4 aspectScale = Matrix4x4.CreateScale(new Vector3(resolution.X, resolution.Z, resolution.Y) / maxRes);
 
             VoxelizationViewSizes[voxelizationView] = new Int2((int)maxRes, (int)maxRes);
 
@@ -92,8 +93,8 @@ namespace Stride.Rendering.Voxels
 
 
             //The BoundingFrustum constructor doesn't end up calculating the correct Near Plane for the symmetric matrix, squish it so the Z is from 0 to 1
-            Matrix SquishedMatrix = voxelizationView.ViewProjection * Matrix.Scaling(1f, 1f, 0.5f) * Matrix.Translation(new Vector3(0, 0, 0.5f));
-            voxelizationView.Frustum = new BoundingFrustum(ref SquishedMatrix);
+            Matrix4x4 SquishedMatrix = voxelizationView.ViewProjection * Matrix4x4.CreateScale(1f, 1f, 0.5f) * Matrix4x4.CreateTranslation(new Vector3(0, 0, 0.5f));
+            voxelizationView.Frustum = new BoundingFrustum(SquishedMatrix);
 
             voxelizationView.CullingMode = CameraCullingMode.None;
             voxelizationView.NearClipPlane = 0.1f;
@@ -114,7 +115,7 @@ namespace Stride.Rendering.Voxels
             var multisampleCount = VoxelUtils.GetSupportedMultisampleCount(storageContext.device, PixelFormat.R8G8B8A8_UNorm, MultisampleCount);
             if (VoxelUtils.DisposeTextureBySpecs(MSAARenderTarget, new Vector3(ViewSize.X, ViewSize.Y, 1), PixelFormat.R8G8B8A8_UNorm, multisampleCount))
             {
-                MSAARenderTarget = Texture.New(storageContext.device, TextureDescription.New2D(ViewSize.X, ViewSize.Y, new MipMapCount(false), PixelFormat.R8G8B8A8_UNorm, TextureFlags.RenderTarget, 1, GraphicsResourceUsage.Default, multisampleCount), null);
+                MSAARenderTarget = Texture.New(storageContext.device, TextureDescription.New2D(ViewSize.X, ViewSize.Y, new MipMapCount(false), PixelFormat.R8G8B8A8_UNorm, TextureFlags.RenderTarget, 1, multisampleCount), null);
             }
 
             drawContext.CommandList.ResetTargets();

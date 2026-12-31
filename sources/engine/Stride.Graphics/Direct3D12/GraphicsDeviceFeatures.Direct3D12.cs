@@ -50,7 +50,7 @@ public unsafe partial struct GraphicsDeviceFeatures
 
         HasSRgb = true;
 
-        mapFeaturesPerFormat = new FeaturesPerFormat[256];
+        mapFeaturesPerFormat = new FeaturesPerFormat[FormatMapLength];
 
         // Set back the real GraphicsProfile that is used
         RequestedProfile = device.RequestedProfile;
@@ -82,6 +82,9 @@ public unsafe partial struct GraphicsDeviceFeatures
         HasPixelShaderUnorderedAccess = true;
 
         HasResourceRenaming = false;
+        HasBufferMapping = true;
+        ConstantBufferOffsetAlignment = device.ConstantBufferDataPlacementAlignment;
+        TextureCopyPlacementAlignment = Silk.NET.Direct3D12.D3D12.TextureDataPlacementAlignment;
 
         HasMultiThreadingConcurrentResources = true;
         HasDriverCommandLists = true;

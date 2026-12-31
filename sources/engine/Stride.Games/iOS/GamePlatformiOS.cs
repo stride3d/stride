@@ -45,7 +45,8 @@ namespace Stride.Games
         // NSNotificationCenter rather than UIApplicationDelegate overrides so we don't depend
         // on which AppDelegate the host app uses (Avalonia.iOS, custom, etc.). Notifications fire
         // on the main thread; the shared GamePlatform.NotifyApp* helpers marshal the work onto
-        // the game thread (and NotifyAppBackground blocks here, bounded, until the GPU is drained).
+        // the game thread. NotifyAppBackground drains the GPU before it returns: inline when the game
+        // loop runs on the main thread, as SDL's loop does on iOS, else by a bounded wait.
         private void SubscribeAppLifecycle()
         {
             var center = NSNotificationCenter.DefaultCenter;

@@ -1,5 +1,6 @@
 ﻿using Stride.Core.Mathematics;
 using Stride.Input;
+using System.Numerics;
 
 namespace BepuSample.Game.Extensions;
 

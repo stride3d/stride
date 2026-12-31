@@ -117,48 +117,89 @@ internal static class AssetPackPlacement
             throw new InvalidOperationException($"Template '{templateName}' writes nothing.");
     }
 
-    // Instantiates a pack into a temporary folder, as the template engine can't rename its folders, then moves it into the
-    // folders it goes to. Nothing is written to them when the pack is refused, which it is when it would replace files
-    // that are already there, unless replace is set. Says which of the two the pack has.
+    // Stages a pack, then moves it into the folders it goes to. Nothing is written to them when the pack is refused, which
+    // it is when it would replace files that are already there, unless replace is set. Says which of the two the pack has.
     public static async Task<(bool HasAssets, bool HasResources)> AddAsync(Func<string, Task> instantiate, string templateName, PackFolders folders, bool replace, RefusalAdvice? advice = null)
     {
-        var staging = Path.Combine(Path.GetTempPath(), $"stride-new-{Guid.NewGuid():N}");
+        using var pack = await StageAsync(instantiate, templateName, folders, advice).ConfigureAwait(false);
+        if (!replace && pack.ExistingFiles is { Count: > 0 } existing)
+        {
+            var root = Path.GetDirectoryName(folders.Assets)!;
+            var message = $"Template '{templateName}' would replace files that are already in '{root}':"
+                + string.Concat(existing.Select(file => $"{Environment.NewLine}  {Path.GetRelativePath(root, file)}"));
+            throw new InvalidOperationException((advice ?? RefusalAdvice.Cli).Replaced is { } way ? $"{message}{Environment.NewLine}{way}" : message);
+        }
+
+        pack.Commit();
+        return (pack.HasAssets, pack.HasResources);
+    }
+
+    // Instantiates a pack into a temporary folder, as the template engine can't rename its folders, and makes it ready for
+    // the folders it goes to. Nothing is written to them before StagedPack.Commit; the temporary folder goes with the
+    // StagedPack, or with the refusal of the pack.
+    public static async Task<StagedPack> StageAsync(Func<string, Task> instantiate, string templateName, PackFolders folders, RefusalAdvice? advice = null)
+    {
+        var pack = new StagedPack(Path.Combine(Path.GetTempPath(), $"stride-new-{Guid.NewGuid():N}"), folders);
         try
         {
-            await instantiate(staging).ConfigureAwait(false);
-            CheckLayout(staging, templateName);
-
-            var stagedAssets = Path.Combine(staging, AssetsFolder);
-            var stagedResources = Path.Combine(staging, ResourcesFolder);
-            var hasAssets = Directory.Exists(stagedAssets);
-            var hasResources = Directory.Exists(stagedResources);
-
-            if (hasResources && folders.NoResourcesError is { } noResources)
+            await instantiate(pack.Staging).ConfigureAwait(false);
+            CheckLayout(pack.Staging, templateName);
+            if (pack.HasResources && folders.NoResourcesError is { } noResources)
                 throw new InvalidOperationException(noResources);
-            if (hasAssets && hasResources)
-                RewriteResourcePaths(stagedAssets, stagedResources, folders.Assets, folders.Resources!, advice);
-
-            if (!replace)
-            {
-                var existing = (hasAssets ? ExistingFiles(stagedAssets, folders.Assets) : [])
-                    .Concat(hasResources ? ExistingFiles(stagedResources, folders.Resources!) : [])
-                    .ToList();
-                if (existing.Count > 0)
-                {
-                    var root = Path.GetDirectoryName(folders.Assets)!;
-                    var message = $"Template '{templateName}' would replace files that are already in '{root}':"
-                        + string.Concat(existing.Select(file => $"{Environment.NewLine}  {Path.GetRelativePath(root, file)}"));
-                    throw new InvalidOperationException((advice ?? RefusalAdvice.Cli).Replaced is { } way ? $"{message}{Environment.NewLine}{way}" : message);
-                }
-            }
-
-            if (hasAssets)
-                MoveFiles(stagedAssets, folders.Assets);
-            if (hasResources)
-                MoveFiles(stagedResources, folders.Resources!);
-            return (hasAssets, hasResources);
+            if (pack.HasAssets && pack.HasResources)
+                RewriteResourcePaths(pack.StagedAssets, pack.StagedResources, folders.Assets, folders.Resources!, advice);
+            return pack;
         }
-        finally
+        catch
+        {
+            pack.Dispose();
+            throw;
+        }
+    }
+
+    // A pack in a temporary folder, ready for the folders it goes to.
+    public sealed class StagedPack(string staging, PackFolders folders) : IDisposable
+    {
+        internal string Staging => staging;
+        internal string StagedAssets => Path.Combine(staging, AssetsFolder);
+        internal string StagedResources => Path.Combine(staging, ResourcesFolder);
+
+        public bool HasAssets => Directory.Exists(StagedAssets);
+        public bool HasResources => Directory.Exists(StagedResources);
+
+        // The full paths of the files the pack writes: its assets, then its resources, each in order. Read before the commit.
+        public IReadOnlyList<string> Files => [.. TargetFiles(StagedAssets, folders.Assets), .. HasResources ? TargetFiles(StagedResources, folders.Resources!) : []];
+
+        // The ones that are there already, and that the commit replaces.
+        public IReadOnlyList<string> ExistingFiles => Files.Where(File.Exists).ToList();
+
+        // Moves the files, and returns the full paths of the ones written. When a file can't be written, the new ones are
+        // deleted again, so that the pack is not there by half.
+        public (IReadOnlyList<string> Assets, IReadOnlyList<string> Resources) Commit()
+        {
+            var newFiles = Files.Where(file => !File.Exists(file)).ToList();
+            try
+            {
+                return (HasAssets ? MoveFiles(StagedAssets, folders.Assets) : [], HasResources ? MoveFiles(StagedResources, folders.Resources!) : []);
+            }
+            catch
+            {
+                foreach (var file in newFiles.Where(File.Exists))
+                {
+                    try
+                    {
+                        File.Delete(file);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        // The error of the move is the one to tell
+                    }
+                }
+                throw;
+            }
+        }
+
+        public void Dispose()
         {
             if (Directory.Exists(staging))
                 Directory.Delete(staging, recursive: true);
@@ -202,23 +243,27 @@ internal static class AssetPackPlacement
         }
     }
 
-    // Moves the files of a staged pack folder into a folder of the package, replacing the ones of the same name.
-    public static void MoveFiles(string source, string destination)
+    // Moves the files of a staged pack folder into a folder of the package, replacing the ones of the same name. Returns the
+    // full paths of the files written, in order.
+    public static IReadOnlyList<string> MoveFiles(string source, string destination)
     {
-        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        var targets = TargetFiles(source, destination);
+        foreach (var target in targets)
         {
-            var target = Path.Combine(destination, Path.GetRelativePath(source, file));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Move(file, target, overwrite: true);
+            File.Move(Path.Combine(source, Path.GetRelativePath(destination, target)), target, overwrite: true);
         }
+        return targets;
     }
 
-    // The files of a folder of the package that the files of a staged pack folder would replace, in order.
-    private static IEnumerable<string> ExistingFiles(string source, string destination)
-        => Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories)
-            .Select(file => Path.Combine(destination, Path.GetRelativePath(source, file)))
-            .Where(File.Exists)
-            .Order(StringComparer.Ordinal);
+    // Where the files of a staged pack folder go in a folder of the package, in order.
+    private static List<string> TargetFiles(string source, string destination)
+        => Directory.Exists(source)
+            ? Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories)
+                .Select(file => Path.Combine(destination, Path.GetRelativePath(source, file)))
+                .Order(StringComparer.Ordinal)
+                .ToList()
+            : [];
 
     // False for a binary file.
     private static bool TryReadText(string file, out string text)

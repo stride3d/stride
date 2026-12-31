@@ -15,18 +15,13 @@ namespace Stride.Editor.Avalonia.Engine;
 /// (<see cref="GpuPresenter"/>) or by reading it back to the CPU.
 /// </summary>
 /// <remarks>
-/// The readback is pipelined: each frame is copied into one of three staging textures, and a staging texture is read
-/// once the GPU is done with it, without waiting (one or two frames of latency instead of a stall of the GPU). When the
-/// three are in flight, the frame is dropped.
+/// The readback is pipelined: each frame is copied with a <see cref="TextureReadback"/>, and the newest copy the GPU is
+/// done with is read without waiting (one or two frames of latency instead of a stall of the GPU).
 /// </remarks>
 internal sealed class OffscreenFrameExporter : IDisposable
 {
-    private const int StagingCount = 3;
-
     private readonly IOffscreenFrameSink sink;
-    private readonly Texture?[] stagings = new Texture?[StagingCount];
-    private readonly Queue<Texture> inFlight = new();
-    private int nextStaging;
+    private TextureReadback? readback;
     private volatile int requestedWidth;
     private volatile int requestedHeight;
 
@@ -54,11 +49,6 @@ internal sealed class OffscreenFrameExporter : IDisposable
     /// Gets or sets the presenter of the GPU interop, or <c>null</c> to read the frames back.
     /// </summary>
     public GpuFramePresenter? GpuPresenter { get; set; }
-
-    /// <summary>
-    /// Gets the number of frames dropped because the three staging textures were still in flight.
-    /// </summary>
-    public int DroppedFrameCount { get; private set; }
 
     /// <summary>
     /// Gets the size the view asked for (device pixels), which <see cref="ApplyRequestedSize"/> gives the back buffer.
@@ -90,8 +80,9 @@ internal sealed class OffscreenFrameExporter : IDisposable
             GpuPresenter.CopyFrame(commandList, backBuffer);
             return;
         }
-        ReadBackCompletedFrames(commandList);
-        CopyToStaging(commandList, backBuffer);
+        PublishNewestFrame();
+        readback ??= new TextureReadback(backBuffer.GraphicsDevice);
+        readback.Copy(commandList, backBuffer);
     }
 
     /// <summary>
@@ -105,8 +96,7 @@ internal sealed class OffscreenFrameExporter : IDisposable
     public void Dispose()
     {
         GpuPresenter?.Dispose();
-        foreach (var staging in stagings)
-            staging?.Dispose();
+        readback?.Dispose();
     }
 
     private void OnPixelSizeChanged(object? sender, PixelSize size)
@@ -115,63 +105,33 @@ internal sealed class OffscreenFrameExporter : IDisposable
         requestedHeight = size.Height;
     }
 
-    private void CopyToStaging(CommandList commandList, Texture backBuffer)
+    private unsafe void PublishNewestFrame()
     {
-        // Every staging texture still waits for the GPU: drop this frame rather than stall
-        if (inFlight.Count >= StagingCount)
-        {
-            DroppedFrameCount++;
-            return;
-        }
-
-        ref var staging = ref stagings[nextStaging];
-        nextStaging = (nextStaging + 1) % StagingCount;
-        if (staging == null || staging.Width != backBuffer.Width || staging.Height != backBuffer.Height || staging.Format != backBuffer.Format)
-        {
-            staging?.Dispose();
-            staging = backBuffer.ToStaging();
-        }
-        commandList.Copy(backBuffer, staging);
-        inFlight.Enqueue(staging);
-    }
-
-    private unsafe void ReadBackCompletedFrames(CommandList commandList)
-    {
-        // Only the latest completed frame is worth showing
-        Texture? completed = null;
-        while (inFlight.TryPeek(out var staging) && IsComplete(commandList, staging))
-            completed = inFlight.Dequeue();
-        if (completed == null)
+        // The newest frame the GPU is done with: TryGetData reads the copy whose footprint IsReady and Footprint found
+        if (readback is not { IsReady: true })
             return;
 
-        var format = ToAvaloniaFormat(completed.Format);
-        var bitmap = sink.AcquireBitmap(completed.Width, completed.Height, format);
+        var frame = readback.Footprint;
+        var format = ToAvaloniaFormat(frame.Format);
+        var bitmap = sink.AcquireBitmap(frame.Width, frame.Height, format);
+        bool copied;
         using (var buffer = bitmap.Lock())
         {
             var span = new Span<byte>((void*)buffer.Address, buffer.RowBytes * buffer.Size.Height);
-            if (buffer.RowBytes == completed.Width * 4)
+            if (buffer.RowBytes == frame.RowSize)
             {
-                completed.GetData(commandList, completed, span);
+                copied = readback.TryGetData(span);
             }
             else
             {
-                var pixels = new byte[completed.Width * completed.Height * 4];
-                completed.GetData<byte>(commandList, completed, pixels.AsSpan());
-                for (var y = 0; y < completed.Height; y++)
-                    pixels.AsSpan(y * completed.Width * 4, completed.Width * 4).CopyTo(span.Slice(y * buffer.RowBytes));
+                var pixels = new byte[frame.TightSize];
+                copied = readback.TryGetData<byte>(pixels);
+                for (var y = 0; copied && y < frame.Height; y++)
+                    pixels.AsSpan(y * frame.RowSize, frame.RowSize).CopyTo(span.Slice(y * buffer.RowBytes));
             }
         }
-        sink.PublishBitmap(bitmap);
-    }
-
-    private static bool IsComplete(CommandList commandList, Texture staging)
-    {
-        // Mapping without waiting tells whether the GPU finished the copy; the data is read right after
-        var mapped = commandList.MapSubResource(staging, 0, MapMode.Read, doNotWait: true);
-        var complete = !mapped.DataBox.IsEmpty;
-        if (complete)
-            commandList.UnmapSubResource(mapped);
-        return complete;
+        if (copied)
+            sink.PublishBitmap(bitmap);
     }
 
     private static AvaloniaPixelFormat ToAvaloniaFormat(StridePixelFormat format)

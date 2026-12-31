@@ -57,7 +57,7 @@ Most CI runs automatically on PR commits, gated by path filters. A few things ru
 opt in by adding a label to the PR (collaborator access required):
 
 - `ci-enduser` — end-user sample screenshot + packaging suite (on a PR only with this label; it runs on every push to `master`)
-- `ci-gamestudio-screenshots` — Game Studio screenshot suite (on a PR only with this label; it runs on every push to `master`)
+- `ci-gamestudio-screenshots` — Game Studio screenshot suites, WPF and Avalonia (on a PR only with this label; a PR that only changes one of the two editors runs the suite of that one; both run on every push to `master`)
 - `ci-ios` — iOS game suite, when its narrow path filter didn't already trigger it
 - `ci-android` — Android game suite, when its narrow path filter didn't already trigger it
 - `ci-run-on-draft` — run the normal path-gated CI on a **draft** PR (which otherwise skips CI), from the next push or re-run of CI
@@ -68,7 +68,7 @@ right away, even on a draft; every push re-runs all applied suites (on a draft, 
 `ci-run-on-draft`). Removing a label only stops the re-runs.
 
 Each suite posts a status on the PR as soon as it starts, and its result when it ends:
-`EndUser-Suite`, `GameStudio-Screenshots-Suite`, `iOS-Suite` and `Android-Suite`.
+`EndUser-Suite`, `GameStudio-Screenshots-Suite`, `GameStudio-Avalonia-Screenshots-Suite`, `iOS-Suite` and `Android-Suite`.
 
 ## Earn Money by Contributing
 

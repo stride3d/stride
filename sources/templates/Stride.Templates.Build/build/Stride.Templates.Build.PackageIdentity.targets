@@ -1,0 +1,12 @@
+<Project>
+  <!--
+    Given for one call to a StrideTemplatePackageProject (through CustomAfterMicrosoftCommonTargets and
+    CustomAfterMicrosoftCommonCrossTargetingTargets) by Stride.Templates.Build.targets: returns the project with the id and
+    version of its package, after the targets that set its version.
+  -->
+  <Target Name="StrideGetTemplatePackageIdentity" DependsOnTargets="$(GetPackageVersionDependsOn)" Returns="@(_StrideTemplatePackageIdentity)">
+    <ItemGroup>
+      <_StrideTemplatePackageIdentity Include="$(MSBuildProjectFullPath)" PackageId="$(PackageId)" PackageVersion="$(PackageVersion)" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -62,6 +62,7 @@ jobs:
       build-type: Debug
 
   # GameStudio editor screenshot suite — main.yml runs it on pushes only, never on a PR, so no overlap guard needed.
+  # It opens the WPF Game Studio, so it skips a PR that only changes the Avalonia one.
   # Keyless on forks: it captures + defers borderline frames, which pr-screenshot-vision-gate
   # re-judges with the key.
   editor:
@@ -70,9 +71,22 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'ci-gamestudio-screenshots')
       && ((github.event.action == 'labeled' && github.event.label.name == 'ci-gamestudio-screenshots')
           || (github.event.action != 'labeled' && needs.changes.outputs.run == 'true'))
+      && needs.changes.outputs.gamestudio-wpf == 'true'
     uses: ./.github/workflows/test-gamestudio-screenshots.yml
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_SCREENSHOTS }}
+    with:
+      build-type: Debug
+
+  # The same label for the Avalonia Game Studio, unless the PR only changes the WPF one. Its comparison needs no API key.
+  editor-avalonia:
+    needs: changes
+    if: >
+      contains(github.event.pull_request.labels.*.name, 'ci-gamestudio-screenshots')
+      && ((github.event.action == 'labeled' && github.event.label.name == 'ci-gamestudio-screenshots')
+          || (github.event.action != 'labeled' && needs.changes.outputs.run == 'true'))
+      && needs.changes.outputs.gamestudio-avalonia == 'true'
+    uses: ./.github/workflows/test-gamestudio-avalonia-screenshots.yml
     with:
       build-type: Debug
 

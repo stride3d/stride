@@ -128,14 +128,6 @@ public partial struct TextureDescription : IEquatable<TextureDescription>
     public MultisampleCount MultisampleCount;
 
     /// <summary>
-    ///   A value that indicates how the Texture is to be read from and written to.
-    /// </summary>
-    /// <remarks>
-    ///    The most common value is <see cref="GraphicsResourceUsage.Default"/>.
-    /// </remarks>
-    public GraphicsResourceUsage Usage;
-
-    /// <summary>
     ///   A combination of flags describing how the Texture is to be bound to the stages of the graphics pipeline.
     /// </summary>
     public TextureFlags Flags;
@@ -179,49 +171,16 @@ public partial struct TextureDescription : IEquatable<TextureDescription>
     /// <value><see langword="true"/> if the Texture is multi-sampled; otherwise, <see langword="false"/>.</value>
     public readonly bool IsMultiSampled => MultisampleCount > MultisampleCount.None;
 
-    /// <summary>
-    ///   Returns a copy of this Texture Description modified to describe a <strong>staging Texture</strong>.
-    /// </summary>
-    /// <returns>A staging Texture Description.</returns>
-    public readonly TextureDescription ToStagingDescription()
-    {
-        return this with
-        {
-            Flags = TextureFlags.None,
-            Usage = GraphicsResourceUsage.Staging
-        };
-    }
 
     /// <summary>
-    ///   Returns a copy of this Texture Description modified so if the Texture is <see cref="GraphicsResourceUsage.Immutable"/>,
-    ///   it is switched to <see cref="GraphicsResourceUsage.Default"/>.
-    /// </summary>
-    /// <returns>A modified copy of this Texture Description.</returns>
-    public readonly TextureDescription ToCloneableDescription()
-    {
-        return this with
-        {
-            Usage = Usage is GraphicsResourceUsage.Immutable ? GraphicsResourceUsage.Default : Usage
-        };
-    }
-
-
-    /// <summary>
-    ///   Creates a new description from another description but overrides <see cref="Flags"/> and <see cref="Usage"/>.
+    ///   Creates a new description from another description but overrides <see cref="Flags"/>.
     /// </summary>
     /// <param name="description">The Texture Description to copy.</param>
     /// <param name="textureFlags">The new Texture flags.</param>
-    /// <param name="usage">The new usage.</param>
     /// <returns>A modified copy of the specified <paramref name="description"/>.</returns>
-    public static TextureDescription FromDescription(TextureDescription description, TextureFlags textureFlags, GraphicsResourceUsage usage)
+    public static TextureDescription FromDescription(TextureDescription description, TextureFlags textureFlags)
     {
-        return description with
-        {
-            Flags = textureFlags,
-            Usage = textureFlags.HasFlag(TextureFlags.UnorderedAccess)
-                ? GraphicsResourceUsage.Default
-                : usage
-        };
+        return description with { Flags = textureFlags };
     }
 
     /// <summary>
@@ -275,7 +234,6 @@ public partial struct TextureDescription : IEquatable<TextureDescription>
             && MipLevelCount == other.MipLevelCount
             && Format == other.Format
             && MultisampleCount == other.MultisampleCount
-            && Usage == other.Usage
             && Flags == other.Flags;
     }
 
@@ -300,7 +258,6 @@ public partial struct TextureDescription : IEquatable<TextureDescription>
         hash.Add(MipLevelCount);
         hash.Add(Format);
         hash.Add(MultisampleCount);
-        hash.Add(Usage);
         hash.Add(Flags);
         return hash.ToHashCode();
     }

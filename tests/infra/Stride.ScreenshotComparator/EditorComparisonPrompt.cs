@@ -18,7 +18,6 @@ public sealed record EditorComparisonPrompt : ComparisonPrompt
     public bool TolerateAssetCounts { get; init; }
     public bool TolerateScenePreviewDrift { get; init; }
     public bool TolerateFontRasterization { get; init; }
-    public bool TolerateThumbnailRenderTiming { get; init; }
     public bool TolerateScrollPosition { get; init; }
     public bool TolerateSelectionHighlight { get; init; }
     public bool TolerateCodeText { get; init; }
@@ -31,6 +30,7 @@ public sealed record EditorComparisonPrompt : ComparisonPrompt
     public bool RegressionOnWrongLabels { get; init; }
     public bool RegressionOnBrokenScenePreview { get; init; }
     public bool RegressionOnWrongThumbnail { get; init; }
+    public bool RegressionOnMissingThumbnail { get; init; }
     public bool RegressionOnThemeColorShift { get; init; }
     public bool RegressionOnBuildLogErrors { get; init; }
     public bool RegressionOnMissingSyntaxHighlighting { get; init; }
@@ -43,7 +43,6 @@ public sealed record EditorComparisonPrompt : ComparisonPrompt
         TolerateAssetCounts = true,
         TolerateScenePreviewDrift = true,
         TolerateFontRasterization = true,
-        TolerateThumbnailRenderTiming = true,
         TolerateScrollPosition = true,
         TolerateSelectionHighlight = true,
         RegressionOnBlankPanel = true,
@@ -53,6 +52,7 @@ public sealed record EditorComparisonPrompt : ComparisonPrompt
         RegressionOnWrongLabels = true,
         RegressionOnBrokenScenePreview = true,
         RegressionOnWrongThumbnail = true,
+        RegressionOnMissingThumbnail = true,
         RegressionOnThemeColorShift = true,
         RegressionOnBuildLogErrors = true,
     };
@@ -82,7 +82,6 @@ public sealed record EditorComparisonPrompt : ComparisonPrompt
         AppendIf(sb, TolerateAssetCounts, "Asset, file, or item counts differ slightly (template content drift between runs).");
         AppendIf(sb, TolerateScenePreviewDrift, "Embedded 3D scene viewport content differs (camera angle, lighting, frame timing — nondeterministic).");
         AppendIf(sb, TolerateFontRasterization, "Sub-pixel font rasterization differences (ClearType, theme variations).");
-        AppendIf(sb, TolerateThumbnailRenderTiming, "Asset-thumbnail loading state (rendered icon vs placeholder vs spinner).");
         AppendIf(sb, TolerateScrollPosition, "Scroll position / first-visible-item differs in lists or trees.");
         AppendIf(sb, TolerateSelectionHighlight, "Selection / hover / focus highlight on a different item.");
         AppendIf(sb, TolerateCodeText, "The literal source-code text in a code/script editor differs — only that it renders as syntax-highlighted C# matters, not the specific code.");
@@ -93,7 +92,8 @@ public sealed record EditorComparisonPrompt : ComparisonPrompt
         AppendIf(sb, RegressionOnMissingControls, "Missing UI controls (toolbar buttons, menu items, tab headers, treeview nodes).");
         AppendIf(sb, RegressionOnWrongLabels, "Wrong UI text labels (button captions, panel titles, menu item names — not numeric values).");
         AppendIf(sb, RegressionOnBrokenScenePreview, "Embedded scene preview is BROKEN (pink-checker, all-black, distorted, red and blue exchanged, debug-error overlay) — distinct from normal viewport drift.");
-        AppendIf(sb, RegressionOnWrongThumbnail, "A rendered asset thumbnail shows another asset's image (a texture tile showing a different texture, a model showing another model) where the baseline's thumbnail of the same asset name shows its own — compare thumbnails by asset name, since the order of the items may differ. Distinct from the loading state (placeholder or spinner).");
+        AppendIf(sb, RegressionOnWrongThumbnail, "A rendered asset thumbnail shows another asset's image (a texture tile showing a different texture, a model showing another model), or the right image in clearly other colors (another hue, red and blue exchanged), where the baseline's thumbnail of the same asset name shows its own — compare thumbnails by asset name, since the order of the items may differ.");
+        AppendIf(sb, RegressionOnMissingThumbnail, "An asset tile shows the loading placeholder (a dark square with a small grey bar), a spinner or nothing, where the baseline shows a thumbnail for the same asset name. One such tile is enough, and it is not harness timing: the capture waits for the thumbnails.");
         AppendIf(sb, RegressionOnThemeColorShift, "Whole-window color / theme shift (light vs dark theme, wrong accent color throughout).");
         AppendIf(sb, RegressionOnBuildLogErrors, "Build/output log shows error or warning lines (color-coded red/yellow vs the normal info-level color) — but timestamps and elapsed-time numbers in those lines are still tolerated"
             + (TolerateNuGetAuditWarnings ? ", and so are NuGet package vulnerability warnings." : "."));

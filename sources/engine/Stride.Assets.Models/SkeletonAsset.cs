@@ -12,6 +12,7 @@ using Stride.Core.Mathematics;
 using Stride.Core.Yaml;
 using Stride.Assets.Models.Humanoid;
 using Stride.Rendering;
+using System.Numerics;
 
 namespace Stride.Assets.Models
 {

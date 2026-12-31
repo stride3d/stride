@@ -615,7 +615,7 @@ namespace Stride.Rendering.Lights
 
                     // If light is not in the frustum, we can skip it
                     var directLight = light.Type as IDirectLight;
-                    if (directLight != null && directLight.HasBoundingBox && !frustum.Contains(ref light.BoundingBoxExt))
+                    if (directLight != null && directLight.HasBoundingBox && !frustum.Contains(light.BoundingBoxExt))
                     {
                         continue;
                     }

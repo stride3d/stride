@@ -86,9 +86,11 @@ public sealed class PackageCommandsTests
             var projectMenu = MenuItem(window, "ProjectMenu");
             var updatePackage = MenuItem(window, "UpdatePackageMenuItem");
             var addDependency = MenuItem(window, "AddDependencyMenuItem");
+            var addAssetPack = MenuItem(window, "AddAssetPackMenuItem");
             var openInIDE = MenuItem(window, "OpenInIDEMenuItem");
 
-            // The project: Update package lists the Update platforms template, and Add dependency adds to it
+            // The project: Update package lists the Update platforms template, and Add dependency adds to it; Add asset pack
+            // needs no selection
             locations.Clear();
             locations.Add(fixture.Package);
             await WindowTestHelper.PumpAsync();
@@ -98,6 +100,7 @@ public sealed class PackageCommandsTests
             var template = updatePackage.Items.OfType<PackageTemplateViewModel>().Single(x => x.GetTemplate().Id == UpdatePlatformsGenerator.TemplateId);
             Assert.True(template.UpdatePackageCommand.IsEnabled);
             Assert.True(addDependency.IsEffectivelyEnabled);
+            Assert.True(addAssetPack.IsEffectivelyEnabled);
             Assert.True(openInIDE.IsEffectivelyEnabled);
             projectMenu.Close();
             await WindowTestHelper.PumpAsync();

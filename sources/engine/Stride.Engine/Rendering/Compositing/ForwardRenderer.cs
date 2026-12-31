@@ -16,6 +16,7 @@ using Stride.Rendering.Images;
 using Stride.Rendering.Lights;
 using Stride.Rendering.Shadows;
 using Stride.Rendering.SubsurfaceScattering;
+using System.Numerics;
 
 namespace Stride.Rendering.Compositing
 {
@@ -316,8 +317,8 @@ namespace Stride.Rendering.Compositing
                 if (viewCount == 2)
                 {
                     // Compute both view and projection matrices
-                    Span<Matrix> viewMatrices = stackalloc Matrix[2];
-                    Span<Matrix> projectionMatrices = stackalloc Matrix[2];
+                    Span<Matrix4x4> viewMatrices = stackalloc Matrix4x4[2];
+                    Span<Matrix4x4> projectionMatrices = stackalloc Matrix4x4[2];
                     virtualReality.ComputeViews(context, camera, viewMatrices, projectionMatrices);
                     var frameSize = virtualReality.FrameSize;
 
@@ -863,7 +864,7 @@ namespace Stride.Rendering.Compositing
                 else
                 {
                     var description = renderTargets[index];
-                    var textureDescription = TextureDescription.New2D(outputRenderTarget.Width, outputRenderTarget.Height, 1, description.Format, TextureFlags.RenderTarget | TextureFlags.ShaderResource, 1, GraphicsResourceUsage.Default, drawMultisampleCount);
+                    var textureDescription = TextureDescription.New2D(outputRenderTarget.Width, outputRenderTarget.Height, 1, description.Format, TextureFlags.RenderTarget | TextureFlags.ShaderResource, 1, drawMultisampleCount);
                     currentRenderTargets[index] = PushScopedResource(drawContext.GraphicsContext.Allocator.GetTemporaryTexture2D(textureDescription));
                 }
 
@@ -878,7 +879,7 @@ namespace Stride.Rendering.Compositing
             else
             {
                 var description = outputDepthStencil.Description;
-                var textureDescription = TextureDescription.New2D(description.Width, description.Height, 1, description.Format, TextureFlags.DepthStencil | TextureFlags.ShaderResource, 1, GraphicsResourceUsage.Default, drawMultisampleCount);
+                var textureDescription = TextureDescription.New2D(description.Width, description.Height, 1, description.Format, TextureFlags.DepthStencil | TextureFlags.ShaderResource, 1, drawMultisampleCount);
                 currentDepthStencil = PushScopedResource(drawContext.GraphicsContext.Allocator.GetTemporaryTexture2D(textureDescription));
             }
             drawContext.CommandList.ResourceBarrierTransition(currentDepthStencil, BarrierLayout.DepthStencilWrite);

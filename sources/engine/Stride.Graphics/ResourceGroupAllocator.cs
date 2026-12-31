@@ -15,7 +15,6 @@ namespace Stride.Graphics
     public class ResourceGroupAllocator : ComponentBase
     {
         private readonly GraphicsDevice graphicsDevice;
-        private readonly GraphicsResourceAllocator allocator;
         private readonly List<DescriptorPool> descriptorPools = new List<DescriptorPool>();
         private readonly List<BufferPool> bufferPools = new List<BufferPool>();
 
@@ -30,9 +29,8 @@ namespace Stride.Graphics
 
         private CommandList commandList;
 
-        public ResourceGroupAllocator(GraphicsResourceAllocator allocator, CommandList commandList)
+        public ResourceGroupAllocator(CommandList commandList)
         {
-            this.allocator = allocator;
             this.commandList = commandList;
             this.graphicsDevice = commandList.GraphicsDevice;
 
@@ -75,17 +73,6 @@ namespace Stride.Graphics
 
             currentBufferPool = null;
             currentBufferPoolIndex = -1;
-        }
-
-        /// <summary>
-        ///   Makes constant buffer writes visible to the GPU.
-        /// </summary>
-        /// <remarks>
-        ///   Pools stay mapped until <see cref="Reset"/>, so resource group data can still be updated during
-        ///   the draw phase. The memory is host coherent, so there is nothing to do here.
-        /// </remarks>
-        public void Flush()
-        {
         }
 
         public ResourceGroup AllocateResourceGroup()
@@ -136,7 +123,7 @@ namespace Stride.Graphics
             currentBufferPoolIndex++;
             if (currentBufferPoolIndex >= bufferPools.Count)
             {
-                bufferPools.Add(currentBufferPool = BufferPool.New(allocator, graphicsDevice, 1024 * 1024));
+                bufferPools.Add(currentBufferPool = BufferPool.New(graphicsDevice, 1024 * 1024));
             }
             else
             {

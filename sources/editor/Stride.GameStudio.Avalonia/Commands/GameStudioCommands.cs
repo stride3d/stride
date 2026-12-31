@@ -156,6 +156,7 @@ internal static class GameStudioCommands
         CancelBuildId => main.Build.CancelBuildCommand,
         ReloadGameAssembliesId => main.CodeReload.ReloadCommand,
         SessionCommands.AddDependencyId => main.Session?.AddDependencyCommand,
+        SessionCommands.AddAssetPackId => main.Session?.AddAssetPackCommand,
         SessionCommands.OpenInIdeId => main.Session?.OpenInIDECommand,
         _ => null,
     };

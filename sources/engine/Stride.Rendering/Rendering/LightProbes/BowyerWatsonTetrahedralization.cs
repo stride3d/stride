@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using Stride.Core;
 using Stride.Core.Mathematics;
 using Stride.Core.Serialization;
+using System.Numerics;
 
 namespace Stride.Rendering.LightProbes
 {
@@ -185,14 +186,14 @@ namespace Stride.Rendering.LightProbes
 
                         // Compute normal
                         Vector3 edge1, edge2, faceNormal;
-                        Vector3.Subtract(ref vertices[vertex1], ref vertices[vertex0], out edge1);
-                        Vector3.Subtract(ref vertices[vertex2], ref vertices[vertex0], out edge2);
-                        Vector3.Cross(ref edge1, ref edge2, out faceNormal);
-                        faceNormal.Normalize();
+                        edge1 = vertices[vertex1] - vertices[vertex0];
+                        edge2 = vertices[vertex2] - vertices[vertex0];
+                        faceNormal = Vector3.Cross(edge1, edge2);
+                        faceNormal = Vector3.NormalizeSafe(faceNormal);
 
                         // Reverse it if not facing proper direction (extraVertex should be on the positive side)
-                        var plane = new Plane(vertices[vertex0], faceNormal);
-                        if (CollisionHelper.DistancePlanePoint(ref plane, ref vertices[superTetrahedronVertex]) < 0.0f)
+                        var plane = new Plane(faceNormal, -Vector3.Dot(faceNormal, vertices[vertex0]));
+                        if (CollisionHelper.DistancePlanePoint(plane, vertices[superTetrahedronVertex]) < 0.0f)
                             faceNormal = -faceNormal;
 
                         // Sum normal to 3 vertices
@@ -203,13 +204,15 @@ namespace Stride.Rendering.LightProbes
                 }
             }
 
-            // Normalize and generate extrapolated probe
+            // Generate an extrapolated probe along the normal of each outer vertex
             for (int i = 0; i < outerVertexNormals.Length; ++i)
             {
-                outerVertexNormals[i].Normalize();
-                if (outerVertexNormals[i] != Vector3.Zero)
+                // The normals of the faces around a vertex inside the hull cancel out
+                var length = outerVertexNormals[i].Length();
+                if (length > MathUtil.ZeroTolerance)
                 {
-                    extraVertices.Add(vertices[i] + outerVertexNormals[i] * ExtrapolationDistance);
+                    var normal = outerVertexNormals[i] * (1.0f / length);
+                    extraVertices.Add(vertices[i] + normal * ExtrapolationDistance);
                 }
             }
 
@@ -282,10 +285,10 @@ namespace Stride.Rendering.LightProbes
 
                             // Compute normal
                             Vector3 edge1, edge2, faceNormal;
-                            Vector3.Subtract(ref vertices[currentFace.Vertices[1]], ref vertices[currentFace.Vertices[0]], out edge1);
-                            Vector3.Subtract(ref vertices[currentFace.Vertices[2]], ref vertices[currentFace.Vertices[0]], out edge2);
-                            Vector3.Cross(ref edge1, ref edge2, out faceNormal);
-                            faceNormal.Normalize();
+                            edge1 = vertices[currentFace.Vertices[1]] - vertices[currentFace.Vertices[0]];
+                            edge2 = vertices[currentFace.Vertices[2]] - vertices[currentFace.Vertices[0]];
+                            faceNormal = Vector3.Cross(edge1, edge2);
+                            faceNormal = Vector3.NormalizeSafe(faceNormal);
 
                             currentFace.Normal = faceNormal;
 
@@ -403,11 +406,11 @@ namespace Stride.Rendering.LightProbes
             // Compute the bounding box of the primitive
             var boundingBox = BoundingBox.Empty;
             for (int i = 0; i < vertices.Length; i++)
-                BoundingBox.Merge(ref boundingBox, ref vertices[i], out boundingBox);
+                boundingBox = BoundingBox.Merge(boundingBox, vertices[i]);
 
             // Add space for extrapolation
-            boundingBox.Minimum -= ExtrapolationDistance;
-            boundingBox.Maximum += ExtrapolationDistance;
+            boundingBox.Minimum -= new Vector3(ExtrapolationDistance);
+            boundingBox.Maximum += new Vector3(ExtrapolationDistance);
 
             // Let's encompass the bounding box (Min:A, Max:B), in this manner (2D example, but same applies in 3D):
             // *
@@ -741,7 +744,7 @@ namespace Stride.Rendering.LightProbes
 
                     var plane = new Plane(points[infinityIndices[0]], normal);
                     var result = Predicates.insphere(ref points[tetrahedronPointer->Vertices[0]], ref points[tetrahedronPointer->Vertices[1]], ref points[tetrahedronPointer->Vertices[2]], ref points[tetrahedronPointer->Vertices[3]], ref p);
-                    return CollisionHelper.DistancePlanePoint(ref plane, ref p) > 0.0f;
+                    return CollisionHelper.DistancePlanePoint(plane, p) > 0.0f;
                 }
                 else if (infinityCount == 2)
                 {
@@ -749,7 +752,7 @@ namespace Stride.Rendering.LightProbes
                     var infinitePerpendicularLine = points[infinityIndices[3]] - points[infinityIndices[2]];
                     var plane = new Plane(points[infinityIndices[0]], points[infinityIndices[1]], points[infinityIndices[0]] + infinitePerpendicularLine);
                     var result = Predicates.insphere(ref points[tetrahedronPointer->Vertices[0]], ref points[tetrahedronPointer->Vertices[1]], ref points[tetrahedronPointer->Vertices[2]], ref points[tetrahedronPointer->Vertices[3]], ref p);
-                    return CollisionHelper.DistancePlanePoint(ref plane, ref p) > 0.0f;
+                    return CollisionHelper.DistancePlanePoint(plane, p) > 0.0f;
                 }
                 else if (infinityCount == 1)
                 {

@@ -22,6 +22,7 @@
     <Compile Include="XunitAttributes.cs" />
     <Compile Include="Build\TestBuilder.cs" />
     <Compile Include="EngineTestBase.cs" />
+    <Compile Include="StreamingTextureSwapTests.cs" />
     <Compile Include="ClearRendererDepthFormatTest.cs" />
     <Compile Include="MSAADepthResolveTest.cs" />
     <Compile Include="ForwardRendererPrepassDepthTest.cs" />
@@ -64,6 +65,7 @@
     <Compile Include="TestEntity.cs" />
     <Compile Include="TestEntityManager.Benchmark.cs" />
     <Compile Include="TestEntityManager.cs" />
+    <Compile Include="TestCameraComponent.cs" />
     <Compile Include="TestCameraProcessor.cs" />
     <Compile Include="TestInstancingProcessor.cs" />
     <Compile Include="TestPreferredGraphicsProfiles.cs" />

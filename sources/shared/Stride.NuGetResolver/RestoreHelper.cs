@@ -310,6 +310,14 @@ namespace Stride.Core.Assets
                 RuntimeGraph = new RuntimeGraph(new[] { new RuntimeDescription(runtimeIdentifier) }),
             };
 
+            // Processes that start together share this folder, and NuGet replaces the project.assets.json there without a lock
+            (RestoreRequest, RestoreResult) restored = default;
+            ConcurrencyUtilities.ExecuteWithFileLocked(spec.RestoreMetadata.OutputPath, () => restored = RunRestore(logger, settings, spec));
+            return restored;
+        }
+
+        private static (RestoreRequest, RestoreResult) RunRestore(ILogger logger, ISettings settings, PackageSpec spec)
+        {
             using (var context = new SourceCacheContext())
             {
                 context.IgnoreFailedSources = true;
@@ -346,6 +354,8 @@ namespace Stride.Core.Assets
                             result.Result.CommitAsync(logger, CancellationToken.None).Wait();
                         }
                         var mainResult = results.First();
+                        // A no-op result reads project.assets.json on first use: do it here, while the folder is locked
+                        _ = mainResult.Result.LockFile;
                         return (mainResult.SummaryRequest.Request, mainResult.Result);
                     }
                     catch (Exception e) when (e is UnauthorizedAccessException || e is IOException || ((e is AggregateException ae) && ae.InnerExceptions.Any(e2 => e2 is UnauthorizedAccessException || e2 is IOException)))

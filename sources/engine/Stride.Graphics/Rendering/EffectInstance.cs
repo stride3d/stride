@@ -157,9 +157,6 @@ namespace Stride.Rendering
 
             parameterUpdater.Update(commandList.GraphicsDevice, graphicsContext.ResourceGroupAllocator, Parameters);
 
-            // Flush resource groups and Constant Buffer
-            graphicsContext.ResourceGroupAllocator.Flush();
-
             var resourceGroups = parameterUpdater.ResourceGroups;
 
             // Update Constant Buffer

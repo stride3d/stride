@@ -27,11 +27,17 @@
   </ItemGroup>
 
   <!-- ProjectReferences build each template project, which packs it into bin/packages
-       (Stride.Templates.Common.targets). The content packs (Starters, Samples, AssetPacks) pack only with
-       StridePackContentTemplates on; with it off, their build removes this checkout's packs, and the smoke test
-       builds the missing ones itself. ReferenceOutputAssembly=false keeps these as build-order constraints only. -->
+       (Stride.Templates.Common.targets), unless the build is given StrideSkipAutoPack=true (the CI test lanes). The
+       content packs (Starters, Samples, AssetPacks) pack only with StridePackContentTemplates on; with it off, their
+       build removes this checkout's packs. The tests build a missing package themselves (TemplatePackages). ReferenceOutputAssembly=false keeps these as build-order constraints only. -->
   <ItemGroup>
     <ProjectReference Include="..\..\..\sources\templates\Stride.Templates.AssetPacks\Stride.Templates.AssetPacks.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+      <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
+    </ProjectReference>
+    <!-- Packs the authoring package that TemplateBuildPackageTests reads -->
+    <ProjectReference Include="..\..\..\sources\templates\Stride.Templates.Build\Stride.Templates.Build.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
       <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>

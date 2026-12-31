@@ -14,6 +14,7 @@ using MarkView.Avalonia;
 using MarkView.Avalonia.Rendering;
 using Stride.Assets;
 using Stride.Assets.Editor;
+using Stride.Assets.Editor.Avalonia.Templates;
 using Stride.Assets.Templates;
 using Stride.Core.Assets.Editor;
 using Stride.Core.Assets.Editor.Components.Build;
@@ -34,6 +35,7 @@ using Stride.Editor.Avalonia.Engine;
 using Stride.Editor.Avalonia.Preview;
 using Stride.Editor.Settings;
 using Stride.Editor.Thumbnails;
+using Dock.Controls.DeferredContentControl;
 using Dock.Settings;
 using Stride.GameStudio.Avalonia.Docking;
 using Stride.GameStudio.Avalonia.Helpers;
@@ -105,6 +107,8 @@ public partial class App : Application
         ThemedIcons.Enable();
         GameStudioEditorSettings.ThemeAccent.ChangesValidated += ThemeAccent_ChangesValidated;
         GameStudioEditorSettings.ThemeVariant.ChangesValidated += ThemeVariant_ChangesValidated;
+        // No fade-in of the panels: Dock can lose the end of it, which leaves a panel at 85% opacity
+        DeferredContentPresentationSettings.RevealDuration = TimeSpan.Zero;
         // Floating windows of the OS, or drawn inside the main window; the setting applies to the next window that floats
         DockSettings.UseManagedWindows = GameStudioEditorSettings.FloatingWindowsInsideMainWindow.GetValue();
         GameStudioEditorSettings.FloatingWindowsInsideMainWindow.ChangesValidated += (_, _) => DockSettings.UseManagedWindows = GameStudioEditorSettings.FloatingWindowsInsideMainWindow.GetValue();
@@ -458,6 +462,9 @@ public partial class App : Application
         // The notification bar of the main view: the dialog service shows the background operations there
         serviceProvider.RegisterService(new NotificationsViewModel(serviceProvider));
         serviceProvider.RegisterService(new EditorDialogService(serviceProvider) { ApplicationName = StrideGameStudio.EditorName });
+        // The Template packages window of the start screen
+        serviceProvider.RegisterService(new AvaloniaTemplatePackagesService(serviceProvider));
+        serviceProvider.RegisterService(new AvaloniaAssetPackService(serviceProvider));
         return serviceProvider;
     }
 }

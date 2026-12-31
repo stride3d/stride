@@ -46,6 +46,12 @@ internal sealed class SdtplMetadata
     /// </summary>
     public List<string> Parameters { get; } = new();
 
+    /// <summary>
+    /// The packages the assets of a pack need, each as <c>Name</c> or <c>Name/Version</c>. The template generator writes
+    /// them, with their versions, in a tag of the pack's <c>template.json</c> (<see cref="AssetPackRequirements.Tag"/>).
+    /// </summary>
+    public List<string> Requires { get; } = new();
+
     public bool HasParameter(string name) =>
         Parameters.Any(p => string.Equals(p, name, StringComparison.OrdinalIgnoreCase));
 
@@ -117,6 +123,7 @@ internal sealed class SdtplMetadata
                 case "Icon":              meta.Icon = ScalarOrNull(entry.Value); break;
                 case "Screenshots":       AppendScalars(entry.Value, meta.Screenshots); break;
                 case "Parameters":        AppendScalars(entry.Value, meta.Parameters); break;
+                case "Requires":          AppendScalars(entry.Value, meta.Requires); break;
                 case "Scope":             meta.Scope = ScalarOrNull(entry.Value); break;
                 case "Offer":
                     if (Enum.TryParse<TemplateOffer>(ScalarOrNull(entry.Value), out var offer))

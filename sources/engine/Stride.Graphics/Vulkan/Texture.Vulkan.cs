@@ -9,8 +9,12 @@ namespace Stride.Graphics
 {
     public partial class Texture
     {
-        internal const int TextureSubresourceAlignment = 4;
         internal const int TextureRowPitchAlignment = 1;
+
+        // vkCmdCopyBufferToImage needs bufferOffset at a multiple of 4 and of the texel or block size
+        internal static partial void GetCopyableFootprintsImpl(GraphicsDevice device, in TextureDescription description, int firstSubresource,
+                                                               Span<TextureFootprint> footprints, long baseOffset, TexturePlane? plane)
+            => ComputeCopyableFootprints(in description, firstSubresource, footprints, baseOffset, TextureRowPitchAlignment, plane);
 
         internal VkImage NativeImage;
 
@@ -24,7 +28,6 @@ namespace Stride.Graphics
         ///   The size of the dedicated memory of an exportable image, which the importer needs.
         /// </summary>
         internal ulong ExportableMemorySize;
-        internal VkBuffer NativeBuffer;
         internal VkImageView NativeColorAttachmentView;
         internal VkImageView NativeDepthStencilView;
         internal VkImageView NativeImageView;
@@ -92,7 +95,6 @@ namespace Stride.Graphics
             base.SwapInternal(other);
 
             (NativeImage, otherTexture.NativeImage)                             = (otherTexture.NativeImage, NativeImage);
-            (NativeBuffer, otherTexture.NativeBuffer)                           = (otherTexture.NativeBuffer, NativeBuffer);
             (NativeColorAttachmentView, otherTexture.NativeColorAttachmentView) = (otherTexture.NativeColorAttachmentView, NativeColorAttachmentView);
             (NativeDepthStencilView, otherTexture.NativeDepthStencilView)       = (otherTexture.NativeDepthStencilView, NativeDepthStencilView);
             (NativeImageView, otherTexture.NativeImageView)                     = (otherTexture.NativeImageView, NativeImageView);
@@ -160,123 +162,64 @@ namespace Stride.Graphics
             var arrayCount = Dimension == TextureDimension.Texture3D ? 1 : arrayOrDepthCount;
             NativeResourceRange = new VkImageSubresourceRange(NativeImageAspect, (uint) mipLevel, (uint) mipCount, (uint) arraySlice, (uint) arrayCount);
 
-            if (Usage == GraphicsResourceUsage.Staging)
+            if (NativeImage != VkImage.Null)
+                throw new InvalidOperationException();
+
+            // A view shares its parent's state
+            if (ParentTexture is null)
             {
-                if (NativeImage != VkImage.Null)
-                    throw new InvalidOperationException();
+                var initialLayout = GetInitialBarrierLayout();
+                NativeLayout = BarrierMapping.ToVkImageLayout(initialLayout);
+                LayoutTracker.Initialize(initialLayout, ArraySize * MipLevelCount);
+                // A new image: what the submissions left applies to the previous one
+                SubmittedLayouts = default;
 
-                if (isNotOwningResources)
-                    throw new InvalidOperationException();
+                if (NativeLayout == VkImageLayout.TransferDstOptimal)
+                    NativeAccessMask = VkAccessFlags.TransferRead;
 
-                IsHostVisibleHeap = true;
+                if (NativeLayout == VkImageLayout.ColorAttachmentOptimal)
+                    NativeAccessMask = VkAccessFlags.ColorAttachmentWrite | VkAccessFlags.ColorAttachmentRead;
 
-                // A view shares its parent's state
-                if (ParentTexture is null)
-                {
-                    NativeAccessMask = VkAccessFlags.HostRead | VkAccessFlags.HostWrite;
-                    NativePipelineStageMask = VkPipelineStageFlags.Host;
-                }
+                if (NativeLayout == VkImageLayout.DepthStencilAttachmentOptimal)
+                    NativeAccessMask = VkAccessFlags.DepthStencilAttachmentWrite | VkAccessFlags.DepthStencilAttachmentRead;
 
-                if (ParentTexture != null)
-                {
-                    // Create only a view
-                    NativeBuffer = ParentTexture.NativeBuffer;
-                    NativeMemory = ParentTexture.NativeMemory;
-                }
-                else
-                {
-                    CreateBuffer();
+                if (NativeLayout == VkImageLayout.ShaderReadOnlyOptimal)
+                    NativeAccessMask = VkAccessFlags.ShaderRead | VkAccessFlags.InputAttachmentRead;
 
-                    if (dataBoxes != null && dataBoxes.Length > 0)
-                    {
-                        InitializeData(dataBoxes);
-                    }
-                }
+                NativePipelineStageMask =
+                    IsRenderTarget ? VkPipelineStageFlags.ColorAttachmentOutput :
+                    IsDepthStencil ? VkPipelineStageFlags.ColorAttachmentOutput | VkPipelineStageFlags.EarlyFragmentTests | VkPipelineStageFlags.LateFragmentTests :
+                    IsShaderResource || IsUnorderedAccess ? GraphicsDevice.ShaderStages :
+                    VkPipelineStageFlags.None;
+            }
+
+            if (ParentTexture != null)
+            {
+                // Create only a view
+                NativeImage = ParentTexture.NativeImage;
+                NativeMemory = ParentTexture.NativeMemory;
             }
             else
             {
-                if (NativeImage != VkImage.Null)
-                    throw new InvalidOperationException();
-
-                // A view shares its parent's state
-                if (ParentTexture is null)
-                {
-                    var initialLayout = GetInitialBarrierLayout();
-                    NativeLayout = BarrierMapping.ToVkImageLayout(initialLayout);
-                    LayoutTracker.Initialize(initialLayout, ArraySize * MipLevelCount);
-                    // A new image: what the submissions left applies to the previous one
-                    SubmittedLayouts = default;
-
-                    if (NativeLayout == VkImageLayout.TransferDstOptimal)
-                        NativeAccessMask = VkAccessFlags.TransferRead;
-
-                    if (NativeLayout == VkImageLayout.ColorAttachmentOptimal)
-                        NativeAccessMask = VkAccessFlags.ColorAttachmentWrite | VkAccessFlags.ColorAttachmentRead;
-
-                    if (NativeLayout == VkImageLayout.DepthStencilAttachmentOptimal)
-                        NativeAccessMask = VkAccessFlags.DepthStencilAttachmentWrite | VkAccessFlags.DepthStencilAttachmentRead;
-
-                    if (NativeLayout == VkImageLayout.ShaderReadOnlyOptimal)
-                        NativeAccessMask = VkAccessFlags.ShaderRead | VkAccessFlags.InputAttachmentRead;
-
-                    NativePipelineStageMask =
-                        IsRenderTarget ? VkPipelineStageFlags.ColorAttachmentOutput :
-                        IsDepthStencil ? VkPipelineStageFlags.ColorAttachmentOutput | VkPipelineStageFlags.EarlyFragmentTests | VkPipelineStageFlags.LateFragmentTests :
-                        IsShaderResource || IsUnorderedAccess ? GraphicsDevice.ShaderStages :
-                        VkPipelineStageFlags.None;
-                }
-
-                if (ParentTexture != null)
-                {
-                    // Create only a view
-                    NativeImage = ParentTexture.NativeImage;
-                    NativeMemory = ParentTexture.NativeMemory;
-                }
-                else
-                {
-                    if (!isNotOwningResources)
-                    {
-                        CreateImage();
-
-                        InitializeData(dataBoxes);
-                    }
-                }
-
                 if (!isNotOwningResources)
                 {
-                    NativeImageView = GetImageView(ViewType, ArraySlice, MipLevel);
-                    NativeCubeStorageView = GetImageView(ViewType, ArraySlice, MipLevel, cubeAsStorageArray: true);
-                    NativeColorAttachmentView = GetColorAttachmentView(ViewType, ArraySlice, MipLevel);
-                    NativeDepthStencilView = GetDepthStencilView();
+                    // A new image: the upload of the previous one doesn't apply
+                    OrphanPendingUpload();
+                    CreateImage();
+
+                    InitializeData(dataBoxes);
                 }
+            }
+
+            if (!isNotOwningResources)
+            {
+                NativeImageView = GetImageView(ViewType, ArraySlice, MipLevel);
+                NativeCubeStorageView = GetImageView(ViewType, ArraySlice, MipLevel, cubeAsStorageArray: true);
+                NativeColorAttachmentView = GetColorAttachmentView(ViewType, ArraySlice, MipLevel);
+                NativeDepthStencilView = GetDepthStencilView();
             }
 
             SetDebugName();
-        }
-
-        private unsafe void CreateBuffer()
-        {
-            var createInfo = new VkBufferCreateInfo
-            {
-                sType = VkStructureType.BufferCreateInfo,
-                flags = VkBufferCreateFlags.None,
-                size = (ulong) ComputeBufferTotalSize(),
-
-                usage = VkBufferUsageFlags.TransferSrc | VkBufferUsageFlags.TransferDst
-            };
-
-            // Create buffer
-            GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkCreateBuffer(&createInfo, allocator: null, out NativeBuffer));
-
-            // Allocate and bind memory
-            GraphicsDevice.NativeDeviceApi.vkGetBufferMemoryRequirements(NativeBuffer, out var memoryRequirements);
-
-            AllocateMemory(VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent, memoryRequirements);
-
-            if (NativeMemory != VkDeviceMemory.Null)
-            {
-                GraphicsDevice.CheckResult(GraphicsDevice.NativeDeviceApi.vkBindBufferMemory(NativeBuffer, NativeMemory, 0));
-            }
         }
 
         private unsafe void CreateImage()
@@ -313,7 +256,6 @@ namespace Stride.Graphics
                     break;
             }
 
-            // TODO VULKAN: Can we restrict more based on GraphicsResourceUsage?
             createInfo.usage |= VkImageUsageFlags.TransferSrc | VkImageUsageFlags.TransferDst;
 
             if (IsRenderTarget)
@@ -394,129 +336,94 @@ namespace Stride.Graphics
 
         private unsafe void InitializeData(DataBox[] dataBoxes)
         {
-            var commandBuffer = GraphicsDevice.NativeCopyCommandPools.Value.GetObject(GraphicsDevice.CopyFence.GetCompletedValue());
-
-            var beginInfo = new VkCommandBufferBeginInfo { sType = VkStructureType.CommandBufferBeginInfo, flags = VkCommandBufferUsageFlags.OneTimeSubmit };
-            GraphicsDevice.NativeDeviceApi.vkBeginCommandBuffer(commandBuffer, &beginInfo);
-
-            GraphicsDevice.UploadBufferLease uploadLease = null;
-            if (dataBoxes != null && dataBoxes.Length > 0)
+            if (dataBoxes is not { Length: > 0 })
             {
-                var offsetAlignment = GetCopyOffsetAlignment(Format.BlockSize);
+                // No content to wait for: the graphics queue moves the image into its layout before its next submission
+                GraphicsDevice.Uploader.AddHandover(this);
+                return;
+            }
 
-                // SlicePitch in a DataBox is the size of one depth slice; for 3D textures the
-                // full subresource size is SlicePitch * Depth. Account for that or the upload
-                // buffer is undersized and slices 1..Depth-1 read stale ring-buffer bytes.
-                int totalSize = dataBoxes.Length * (offsetAlignment - 1);
-                for (int i = 0; i < dataBoxes.Length; i++)
+            var offsetAlignment = GetCopyOffsetAlignment(Format.BlockSize);
+
+            // SlicePitch in a DataBox is the size of one depth slice; for 3D textures the
+            // full subresource size is SlicePitch * Depth. Account for that or the upload
+            // buffer is undersized and slices 1..Depth-1 read stale ring-buffer bytes.
+            // Allocated at the alignment, the subresources need padding only between them, so that a Texture of exactly
+            // UploadBufferPool.BufferSize fits a pooled upload buffer.
+            int totalSize = 0;
+            for (int i = 0; i < dataBoxes.Length; i++)
+            {
+                var mipSlice = i % MipLevelCount;
+                totalSize += (offsetAlignment - totalSize % offsetAlignment) % offsetAlignment;
+                totalSize += dataBoxes[i].SlicePitch * GetMipMapDescription(mipSlice).Depth;
+            }
+
+            var uploader = GraphicsDevice.Uploader;
+            var lane = uploader.LaneFor(totalSize, UploadUrgency);
+            var uploadMemory = lane.AllocateUploadMemory(totalSize, offsetAlignment, out var uploadBuffer, out var uploadOffset);
+            var uploadResource = uploadBuffer.Buffer;
+
+            // Copy data boxes to upload buffer. Each copy writes a whole subresource, which every
+            // minImageTransferGranularity of a transfer queue family allows.
+            var copies = new VkBufferImageCopy[dataBoxes.Length];
+            var copyOffset = uploadOffset;
+            for (int i = 0; i < dataBoxes.Length; i++)
+            {
+                int arraySlice = i / MipLevelCount;
+                int mipSlice = i % MipLevelCount;
+                var mipMapDescription = GetMipMapDescription(mipSlice);
+                // Full subresource = one slice (SlicePitch) * Depth; for 2D Depth==1.
+                var subresourceSize = dataBoxes[i].SlicePitch * mipMapDescription.Depth;
+
+                copyOffset += (offsetAlignment - copyOffset % offsetAlignment) % offsetAlignment;
+                MemoryUtilities.CopyWithAlignmentFallback((void*) (uploadMemory + copyOffset - uploadOffset), (void*) dataBoxes[i].DataPointer, (uint) subresourceSize);
+
+                // TODO VULKAN: Check if pitches are valid
+                copies[i] = new VkBufferImageCopy
                 {
-                    var mipSlice = i % MipLevelCount;
-                    totalSize += dataBoxes[i].SlicePitch * GetMipMapDescription(mipSlice).Depth;
-                }
+                    bufferOffset = (ulong) copyOffset,
+                    imageSubresource = new VkImageSubresourceLayers(NativeImageAspect, (uint) mipSlice, (uint) arraySlice, layerCount: 1),
+                    bufferRowLength = (uint) (dataBoxes[i].RowPitch * Format.BlockWidth / Format.BlockSize),
+                    bufferImageHeight = (uint) (dataBoxes[i].SlicePitch * Format.BlockHeight / dataBoxes[i].RowPitch),
+                    imageOffset = new VkOffset3D(0, 0, 0),
+                    imageExtent = new VkExtent3D(mipMapDescription.Width, mipMapDescription.Height, mipMapDescription.Depth)
+                };
+                copyOffset += subresourceSize;
+            }
 
-                var uploadMemory = GraphicsDevice.AllocateUploadBuffer(totalSize, out var uploadResource, out var uploadOffset, out uploadLease);
+            lock (uploader.Lock)
+            {
+                var commandBuffer = lane.Record();
 
                 // Upload buffer barrier
                 var uploadBarrier = PipelineBarriers.BufferBarrier(uploadResource, VkPipelineStageFlags.Host, VkAccessFlags.HostWrite, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferRead, (ulong) uploadOffset, (ulong) totalSize);
 
-                if (Usage == GraphicsResourceUsage.Staging)
+                // Image barrier: no content to wait for yet
+                PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, commandBuffer, bufferBarriers: [uploadBarrier], imageBarriers: [
+                    PipelineBarriers.ImageBarrier(NativeImage, new VkImageSubresourceRange(NativeImageAspect, baseMipLevel: 0, levelCount: uint.MaxValue, baseArrayLayer: 0, layerCount: uint.MaxValue),
+                                                  VkPipelineStageFlags.None, VkAccessFlags.None, VkImageLayout.Undefined,
+                                                  VkPipelineStageFlags.Transfer, VkAccessFlags.TransferWrite, VkImageLayout.TransferDstOptimal)]);
+
+                for (int i = 0; i < copies.Length; i++)
                 {
-                    PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, commandBuffer, bufferBarriers: [
-                        uploadBarrier,
-                        PipelineBarriers.BufferBarrier(NativeBuffer, NativePipelineStageMask, NativeAccessMask, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferWrite)]);
-                }
-                else
-                {
-                    // Image barrier: no content to wait for yet
-                    PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, commandBuffer, bufferBarriers: [uploadBarrier], imageBarriers: [
-                        PipelineBarriers.ImageBarrier(NativeImage, new VkImageSubresourceRange(NativeImageAspect, baseMipLevel: 0, levelCount: uint.MaxValue, baseArrayLayer: 0, layerCount: uint.MaxValue),
-                                                      VkPipelineStageFlags.None, VkAccessFlags.None, VkImageLayout.Undefined,
-                                                      VkPipelineStageFlags.Transfer, VkAccessFlags.TransferWrite, VkImageLayout.TransferDstOptimal)]);
-                }
-
-                // Copy data boxes to upload buffer
-                for (int i = 0; i < dataBoxes.Length; i++)
-                {
-                    var slicePitch = dataBoxes[i].SlicePitch;
-
-                    int arraySlice = i / MipLevelCount;
-                    int mipSlice = i % MipLevelCount;
-                    var mipMapDescription = GetMipMapDescription(mipSlice);
-                    // Full subresource = one slice (slicePitch) * Depth; for 2D Depth==1.
-                    var subresourceSize = slicePitch * mipMapDescription.Depth;
-
-                    var padding = (offsetAlignment - uploadOffset % offsetAlignment) % offsetAlignment;
-                    uploadMemory += padding;
-                    uploadOffset += padding;
-
-                    MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) (dataBoxes[i].DataPointer), (uint) subresourceSize);
-
-                    if (Usage == GraphicsResourceUsage.Staging)
-                    {
-                        var copy = new VkBufferCopy
-                        {
-                            srcOffset = (ulong) uploadOffset,
-                            dstOffset = (ulong) ComputeBufferOffset(i, depthSlice: 0),
-                            size = (uint) ComputeSubResourceSize(i)
-                        };
-
-                        GraphicsDevice.NativeDeviceApi.vkCmdCopyBuffer(commandBuffer, uploadResource, NativeBuffer, regionCount: 1, &copy);
-                    }
-                    else
-                    {
-                        // TODO VULKAN: Check if pitches are valid
-                        var copy = new VkBufferImageCopy
-                        {
-                            bufferOffset = (ulong) uploadOffset,
-                            imageSubresource = new VkImageSubresourceLayers(NativeImageAspect, (uint) mipSlice, (uint) arraySlice, layerCount: 1),
-                            bufferRowLength = (uint) (dataBoxes[i].RowPitch * Format.BlockWidth / Format.BlockSize),
-                            bufferImageHeight = (uint) (dataBoxes[i].SlicePitch * Format.BlockHeight / dataBoxes[i].RowPitch),
-                            imageOffset = new VkOffset3D(0, 0, 0),
-                            imageExtent = new VkExtent3D(mipMapDescription.Width, mipMapDescription.Height, mipMapDescription.Depth)
-                        };
-
-                        // Copy from upload buffer to image
-                        GraphicsDevice.NativeDeviceApi.vkCmdCopyBufferToImage(commandBuffer, uploadResource, NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
-                    }
-
-                    uploadMemory += subresourceSize;
-                    uploadOffset += subresourceSize;
-                }
-
-                if (Usage == GraphicsResourceUsage.Staging)
-                {
-                    var stagingDstStages = CommandList.FixStagesForAccess(NativePipelineStageMask, NativeAccessMask);
-                    PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, commandBuffer, bufferBarriers: [
-                        PipelineBarriers.BufferBarrier(NativeBuffer, VkPipelineStageFlags.Transfer, VkAccessFlags.TransferWrite, stagingDstStages, NativeAccessMask)]);
+                    // In the background, the copies of large Textures go in several pieces
+                    var copy = copies[i];
+                    commandBuffer = lane.Record((long) dataBoxes[i].SlicePitch * copy.imageExtent.depth);
+                    GraphicsDevice.NativeDeviceApi.vkCmdCopyBufferToImage(commandBuffer, uploadResource, NativeImage, VkImageLayout.TransferDstOptimal, regionCount: 1, &copy);
                 }
 
                 IsInitialized = true;
+
+                // The image moves from TransferDstOptimal to its layout after the copies
+                lane.AddImage(this, totalSize, uploadBuffer);
             }
-
-            if (Usage != GraphicsResourceUsage.Staging)
-            {
-                // Transition to default layout, after the upload of the initial data if there is some
-                bool hasData = dataBoxes != null && dataBoxes.Length > 0;
-                var texDstStages = CommandList.FixStagesForAccess(NativePipelineStageMask, NativeAccessMask);
-                PipelineBarriers.Record(GraphicsDevice.NativeDeviceApi, commandBuffer, imageBarriers: [
-                    PipelineBarriers.ImageBarrier(NativeImage, new VkImageSubresourceRange(NativeImageAspect, baseMipLevel: 0, levelCount: uint.MaxValue, baseArrayLayer: 0, layerCount: uint.MaxValue),
-                                                  hasData ? VkPipelineStageFlags.Transfer : VkPipelineStageFlags.None,
-                                                  hasData ? VkAccessFlags.TransferWrite : VkAccessFlags.None,
-                                                  hasData ? VkImageLayout.TransferDstOptimal : VkImageLayout.Undefined,
-                                                  texDstStages, NativeAccessMask, NativeLayout)]);
-            }
-
-            var copySyncPoint = GraphicsDevice.ExecuteAndWaitCopyQueueGPU(commandBuffer, this);
-            GraphicsDevice.NativeCopyCommandPools.Value.RecycleObject(copySyncPoint.Value, commandBuffer);
-
-            // Done writing the upload buffer: a replaced one is collected only once the GPU is done with it
-            if (uploadLease != null)
-                GraphicsDevice.ReleaseUploadBuffer(uploadLease);
         }
 
         /// <inheritdoc/>
         protected internal override void OnDestroyed(bool immediately = false)
         {
+            OrphanPendingUpload();
+
             if (ParentTexture != null || isNotOwningResources)
             {
                 NativeImage = VkImage.Null;
@@ -535,12 +442,6 @@ namespace Stride.Graphics
                 {
                     GraphicsDevice.Collect(NativeImage);
                     NativeImage = VkImage.Null;
-                }
-
-                if (NativeBuffer != VkBuffer.Null)
-                {
-                    GraphicsDevice.Collect(NativeBuffer);
-                    NativeBuffer = VkBuffer.Null;
                 }
 
                 if (NativeImageView != VkImageView.Null)

@@ -75,8 +75,8 @@ concurrency:
 jobs:
   macOS-Tests-Game:
     name: macOS (Vulkan, ${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }})
-    # macos-26 ships Xcode 26.x; we select 26.5 below to match the .NET macOS 26.5 SDK pack's
-    # strict version check (same situation as test-ios-game.yml).
+    # macos-26 ships Xcode 26.x, which the strict version check of the .NET macOS 26.5 SDK pack needs
+    # (stride-workload selects it; same situation as test-ios-game.yml).
     runs-on: macos-26
     # macOS minutes bill 10× Linux on GitHub-hosted runners; keep timeouts tight.
     timeout-minutes: 20
@@ -118,38 +118,6 @@ jobs:
         uses: ./.github/actions/stride-workload
         with:
           workloads: macos
-      - name: Select newest Xcode
-        # The .NET macOS SDK pack enforces a minimum Xcode version, given by the workload set pinned
-        # in stride-workload. Select the newest installed Xcode so the check passes.
-        run: |
-          ls -d /Applications/Xcode_*.app
-          latest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
-          # Some Xcode_*.app names are links; xcrun needs the real folder
-          latest=$(cd "$latest" && pwd -P)
-          echo "Selecting $latest"
-          sudo xcode-select -s "$latest"
-          xcodebuild -version
-      - name: Ensure Xcode toolchain utilities resolve
-        # Xcode 26.6 on the runner image has a broken `xcodebuild -sdk … -find <tool>`, so the .NET
-        # macOS/iOS SDK can't locate the utilities it needs to build/link/package the .app
-        # (install_name_tool, mdimport, actool, …). Symlink each into the active toolchain bin from a
-        # real copy (Command Line Tools, Xcode's own bin, PATH, or the llvm-named variant); the SDK's
-        # fallback then finds it there.
-        run: |
-          set -x
-          dev="$(xcode-select -p)"
-          tcbin="$dev/Toolchains/XcodeDefault.xctoolchain/usr/bin"
-          for tool in install_name_tool mdimport dsymutil strip lipo bitcode_strip actool ibtool; do
-            xcrun -find "$tool" >/dev/null 2>&1 && continue
-            for cand in \
-              "/Library/Developer/CommandLineTools/usr/bin/$tool" \
-              "$dev/usr/bin/$tool" \
-              "$(command -v "$tool" 2>/dev/null || true)" \
-              "$tcbin/llvm-$tool"; do
-              [ -x "$cand" ] && { sudo ln -sf "$cand" "$tcbin/$tool"; echo "linked $tool -> $cand"; break; }
-            done
-            xcrun -find "$tool" >/dev/null 2>&1 || echo "::warning::could not resolve $tool"
-          done
       - name: Resolve build/test target
         run: |
           # createdump (DOTNET_DbgMiniDumpName) won't create the parent dir; ensure it exists up front.

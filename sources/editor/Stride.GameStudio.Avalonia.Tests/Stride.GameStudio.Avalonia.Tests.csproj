@@ -45,6 +45,10 @@
     <Compile Include="..\Stride.Core.Assets.Editor.Avalonia.Tests\Helpers\DispatcherPump.cs">
       <Link>Helpers\DispatcherPump.cs</Link>
     </Compile>
+    <!-- The fake dotnet new templates of the Assets.Editor tests -->
+    <Compile Include="..\Stride.Assets.Editor.Tests\Helpers\FakeTemplateInfo.cs">
+      <Link>Helpers\FakeTemplateInfo.cs</Link>
+    </Compile>
     <!-- The fake builder, game launcher and adb of the build view model tests -->
     <Compile Include="..\Stride.Core.Assets.Editor.Tests\Helpers\FakeGameProjectBuilder.cs">
       <Link>Helpers\FakeGameProjectBuilder.cs</Link>

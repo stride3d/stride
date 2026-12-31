@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Vortice.Vulkan;
 using static Vortice.Vulkan.Vulkan;
 using Stride.Core;
@@ -19,6 +20,16 @@ namespace Stride.Graphics
     {
         private static GraphicsAdapterFactoryInstance defaultInstance;
         private static GraphicsAdapterFactoryInstance debugInstance;
+
+        /// <summary>
+        ///   Held around the Vulkan calls that look up a device in the Vulkan loader or change its lists of drivers and devices,
+        ///   which is not thread-safe before loader 1.4.350.
+        /// </summary>
+        /// <remarks>
+        ///   Never call <see cref="GetInstance"/> while holding it, also through <see cref="GraphicsDevice.NativeInstanceApi"/>:
+        ///   <see cref="StaticLock"/> is taken first.
+        /// </remarks>
+        internal static readonly Lock LoaderLock = new();
 
         /// <summary>
         ///   Gets the hook that creates the Vulkan instances and devices, or <see langword="null"/> when Stride creates them.
@@ -65,15 +76,10 @@ namespace Stride.Graphics
 
             // Create the default instance to enumerate physical devices
             defaultInstance = new GraphicsAdapterFactoryInstance(false, CreationHook);
-            uint physicalDevicesCount = 0;
-            defaultInstance.NativeInstanceApi.vkEnumeratePhysicalDevices(&physicalDevicesCount, null).CheckResult();
-
-            if (physicalDevicesCount == 0)
+            var nativePhysicalDevices = defaultInstance.EnumeratePhysicalDevices();
+            if (nativePhysicalDevices.Length == 0)
                 throw new Exception("Vulkan: Failed to find GPUs with Vulkan support");
 
-            Span<VkPhysicalDevice> nativePhysicalDevices = stackalloc VkPhysicalDevice[(int)physicalDevicesCount];
-            defaultInstance.NativeInstanceApi.vkEnumeratePhysicalDevices(nativePhysicalDevices).CheckResult();
-            
             var physicalDevices = new List<(VkPhysicalDevice Device, VkPhysicalDeviceProperties Properties, VkPhysicalDeviceDriverProperties DriverProperties, long AdapterUid, int EnumerationIndex, bool HasValidLuid)>();
             for (int index = 0; index < nativePhysicalDevices.Length; index++)
             {
@@ -275,6 +281,7 @@ namespace Stride.Graphics
                 VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME,
                 VK_EXT_DEBUG_UTILS_EXTENSION_NAME,
                 VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME,
+                VK_EXT_LAYER_SETTINGS_EXTENSION_NAME,
             };
             var availableExtensionNames = GetAvailableExtensionNames(supportedExtensionNames);
             // Surface extensions are optional at instance creation (not available with headless ICDs).
@@ -302,6 +309,14 @@ namespace Stride.Graphics
                 && availableExtensionNames.Contains(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
             if (enablePortabilityEnumeration)
                 desiredExtensionNames.Add(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+
+            // MoltenVK writes its version, its extensions and each GPU to the error output, unless its log level is lower.
+            // It only reads the layer settings below when this extension is enabled.
+            bool setMvkLogLevel = (Platform.Type == PlatformType.macOS || Platform.Type == PlatformType.iOS)
+                && availableExtensionNames.Contains(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME)
+                && Environment.GetEnvironmentVariable("MVK_CONFIG_LOG_LEVEL") == null;
+            if (setMvkLogLevel)
+                desiredExtensionNames.Add(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME);
 
             // Also without validation: this instance is created before a device asks for GPU markers
             bool enableDebugUtils = availableExtensionNames.Contains(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
@@ -344,12 +359,6 @@ namespace Stride.Graphics
             if (enabledValidationFeatureCount > 0)
                 instanceCreateInfo.pNext = &validationFeatures;
 
-            // Silence MoltenVK's per-instance info dump (153-line extension list, device banner).
-            // Set via env var instead of VkLayerSettingsCreateInfoEXT — the layer-settings struct
-            // requires VK_EXT_layer_settings to be enabled, and MoltenVK acting as ICD without the
-            // LunarG loader doesn't always accept that pNext path.
-            bool setMvkLogLevel = (Platform.Type == PlatformType.macOS || Platform.Type == PlatformType.iOS)
-                && Environment.GetEnvironmentVariable("MVK_CONFIG_LOG_LEVEL") == null;
             // The validation layer reads its settings from the same struct, whether VK_EXT_layer_settings is enabled or not
             bool enableShaderAccessesHeuristic = enableSyncValidation && validationLayerVersion >= ShaderAccessesHeuristicMinimumLayerVersion;
             int mvkLogLevel = 2; // 0=off 1=error 2=warning 3=info 4=debug
@@ -394,9 +403,12 @@ namespace Stride.Graphics
                 if (layerSettingCount > 0)
                     instanceCreateInfo.pNext = &layerSettings;
 
-                result = creationHook is not null
-                    ? creationHook.CreateInstance(&instanceCreateInfo, out NativeInstance)
-                    : vkCreateInstance(&instanceCreateInfo, out NativeInstance);
+                lock (GraphicsAdapterFactory.LoaderLock)
+                {
+                    result = creationHook is not null
+                        ? creationHook.CreateInstance(&instanceCreateInfo, out NativeInstance)
+                        : vkCreateInstance(&instanceCreateInfo, out NativeInstance);
+                }
             }
             if (result != VK_SUCCESS)
                 throw new InvalidOperationException($"Failed to create vulkan instance: {result}");
@@ -432,6 +444,22 @@ namespace Stride.Graphics
                 };
 
                 NativeInstanceApi.vkCreateDebugUtilsMessengerEXT(&createInfo, null, out debugReportCallback).CheckResult();
+            }
+        }
+
+        /// <summary>
+        ///   Gets the physical devices of the instance, in the order of the Vulkan loader.
+        /// </summary>
+        internal unsafe VkPhysicalDevice[] EnumeratePhysicalDevices()
+        {
+            lock (GraphicsAdapterFactory.LoaderLock)
+            {
+                uint count = 0;
+                NativeInstanceApi.vkEnumeratePhysicalDevices(&count, null).CheckResult();
+
+                var physicalDevices = new VkPhysicalDevice[count];
+                NativeInstanceApi.vkEnumeratePhysicalDevices(physicalDevices).CheckResult();
+                return physicalDevices;
             }
         }
 

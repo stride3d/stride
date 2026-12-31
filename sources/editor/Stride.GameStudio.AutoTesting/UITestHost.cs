@@ -40,6 +40,7 @@ using Stride.Editor.Preview;
 using Stride.Engine;
 using Stride.GameStudio.ViewModels;
 using Stride.Rendering;
+using System.Numerics;
 
 namespace Stride.GameStudio.AutoTesting;
 
@@ -71,7 +72,7 @@ internal sealed class UITestHost
     private readonly string? testClassName;
     private readonly string outputDir;
     private StreamWriter? logWriter;
-    private readonly List<string> capturedNames = new();
+    private readonly List<(string Name, float? Threshold)> captures = new();
     // A failed capture doesn't stop the fixture; done.json lists it and the test fails on it
     private readonly List<(string Name, string Error)> failedCaptures = new();
     private string lastSeenWindowsSummary = "";
@@ -227,7 +228,7 @@ internal sealed class UITestHost
             var payload = new
             {
                 status,
-                screenshots = capturedNames.Select(n => new { name = n, claudeFallback = true }),
+                screenshots = captures.Select(c => new { name = c.Name, threshold = c.Threshold, claudeFallback = true }),
                 failedScreenshots = failedCaptures.Select(f => new { name = f.Name, error = f.Error }),
                 exception = exceptionInfo,
             };
@@ -266,12 +267,13 @@ internal sealed class UITestHost
             return session?.ServiceProvider.TryGet<GameStudioBuilderService>()?.PendingShaderCompilationCount ?? 0;
         });
 
-        // Thumbnails build on a background queue; panel captures show blank tiles unless it is drained
+        // Thumbnails build on a background queue; panel captures show placeholders unless it is drained.
+        // A slow CI machine needs up to 20 s for one thumbnail
         public Task WaitForThumbnails() => WaitForQueueDrained("thumbnails", () =>
         {
             var session = TryGetSession();
             return session?.ServiceProvider.TryGet<Stride.Core.Assets.Editor.Services.IThumbnailService>()?.PendingThumbnailCount ?? 0;
-        });
+        }, stuckSeconds: 60);
 
         public Task WaitDispatcherIdle()
         {
@@ -279,6 +281,10 @@ internal sealed class UITestHost
             host.dispatcher.BeginInvoke(() => tcs.SetResult(), DispatcherPriority.ApplicationIdle);
             return tcs.Task;
         }
+
+        // ApplicationIdle: the pending window messages, layout and render operations run first
+        private Task WaitForWpfPresent() =>
+            host.dispatcher.InvokeAsync(WpfRenderThread.CompleteRender, DispatcherPriority.ApplicationIdle).Task;
 
         public async Task WaitFrames(int n = 1)
         {
@@ -398,18 +404,20 @@ internal sealed class UITestHost
 
         /// <summary>
         /// Returns the running game of the game editor document (e.g. the scene editor) whose asset URL is
-        /// <paramref name="idOrTitle"/>, matched like <see cref="SearchTree"/> matches document titles.
+        /// <paramref name="idOrTitle"/>, matched like <see cref="SearchTree"/> matches document titles, and
+        /// the dispatcher of its thread.
         /// </summary>
-        private static EditorServiceGame? FindEditorGame(string idOrTitle)
+        private static (EditorServiceGame Game, IDispatcherService GameThread)? FindEditorGame(string idOrTitle)
         {
             var session = TryGetSession();
             if (session?.ServiceProvider.TryGet<IAssetEditorsManager>() is not AssetEditorsManager aem) return null;
             foreach (var editorVm in aem.EditorViewModels)
             {
-                if (GetEditorGame(editorVm) is { IsRunning: true } game
+                if (editorVm is IGameEditorViewModel { GameHost.Controller: { } controller }
+                    && GetEditorGame(editorVm) is { IsRunning: true } game
                     && (string.Equals(editorVm.Asset.Url, idOrTitle, StringComparison.Ordinal)
                         || editorVm.Asset.Url.EndsWith("/" + idOrTitle, StringComparison.Ordinal)))
-                    return game;
+                    return (game, controller);
             }
             return null;
         }
@@ -424,13 +432,13 @@ internal sealed class UITestHost
 
         /// <summary>
         /// When <paramref name="idOrTitle"/> is a game editor document, waits until its game has drawn
-        /// frames with a back buffer of its window's size. Right after a resize, the swap chain still
-        /// shows the old back buffer stretched, and slow renderers (D3D12 on WARP) take seconds per frame.
+        /// frames with a back buffer of its window's size, and the GPU has finished them. Until then, the swap
+        /// chain shows the old back buffer stretched, and slow renderers (D3D12 on WARP) take seconds per frame.
         /// </summary>
         private async Task WaitForEditorGameResized(string idOrTitle, double timeoutSeconds = 60)
         {
-            var game = await host.dispatcher.InvokeAsync(() => FindEditorGame(idOrTitle)).Task.ConfigureAwait(false);
-            if (game is null) return;
+            var editorGame = await host.dispatcher.InvokeAsync(() => FindEditorGame(idOrTitle)).Task.ConfigureAwait(false);
+            if (editorGame is not var (game, gameThread)) return;
 
             const int RequiredFrames = 2;
             var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
@@ -452,7 +460,11 @@ internal sealed class UITestHost
                             firstFrameAtSize ??= frame;
                             if (frame - firstFrameAtSize >= RequiredFrames)
                             {
-                                host.Log($"WaitForEditorGameResized: '{idOrTitle}' drew {RequiredFrames} frames at {width}x{height}");
+                                // A counted frame is only submitted: the GPU may be several frames behind
+                                var gpuWait = Stopwatch.StartNew();
+                                await gameThread.InvokeAsync(() => game.GraphicsDevice.WaitForGpuIdle())
+                                    .WaitAsync(TimeSpan.FromSeconds(timeoutSeconds)).ConfigureAwait(false);
+                                host.Log($"WaitForEditorGameResized: '{idOrTitle}' drew {RequiredFrames} frames at {width}x{height}, then the GPU took {gpuWait.ElapsedMilliseconds} ms to finish");
                                 return;
                             }
                         }
@@ -476,18 +488,23 @@ internal sealed class UITestHost
         /// <summary>
         /// Returns when <paramref name="getCount"/> reads zero on two consecutive idle ticks.
         /// The two-tick rule absorbs the race where one drain seeds the queue from a follow-up.
+        /// Gives up after 120 s; with <paramref name="stuckSeconds"/>, throws once the queue hasn't got shorter for that time.
         /// </summary>
-        private async Task WaitForQueueDrained(string label, Func<int> getCount)
+        private async Task WaitForQueueDrained(string label, Func<int> getCount, int? stuckSeconds = null)
         {
             const int RequiredStableTicks = 2;
             var deadline = DateTime.UtcNow.AddSeconds(120);
             var stable = 0;
+            var previous = int.MaxValue;
             var lastLogged = -1;
             var nextLogAt = DateTime.UtcNow.AddSeconds(2);
             while (DateTime.UtcNow < deadline)
             {
                 await WaitDispatcherIdle();
                 var count = await host.dispatcher.InvokeAsync(getCount, DispatcherPriority.ApplicationIdle);
+                if (stuckSeconds is { } seconds && count < previous)
+                    deadline = DateTime.UtcNow.AddSeconds(seconds);
+                previous = count;
                 if (DateTime.UtcNow >= nextLogAt && count != lastLogged)
                 {
                     host.Log($"WaitForQueueDrained('{label}') count={count}");
@@ -503,6 +520,8 @@ internal sealed class UITestHost
                     stable = 0;
                 }
             }
+            if (stuckSeconds is not null)
+                throw new TimeoutException($"The '{label}' queue is stuck: {previous} left, and it didn't get shorter in {stuckSeconds}s.");
             host.Log($"WaitForQueueDrained('{label}') timed out after 120s.");
         }
 
@@ -530,22 +549,20 @@ internal sealed class UITestHost
                  new WindowInteropHelper(window).Handle)).Task.ConfigureAwait(false);
             host.Log($"Screenshot: capturing {winInfo}");
 
-            // Force a fresh WPF render so DWM has a frame for WGC to capture.
+            // Force a fresh WPF render.
             await host.dispatcher.InvokeAsync(() =>
             {
                 window.Activate();
                 window.InvalidateVisual();
                 window.UpdateLayout();
             }, DispatcherPriority.Normal).Task.ConfigureAwait(false);
-            await host.dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render).Task.ConfigureAwait(false);
-            await Task.Delay(150).ConfigureAwait(false);
 
             try
             {
                 var path = Path.Combine(host.outputDir, ScreenshotsDir, name + ".png");
                 if (hwnd == IntPtr.Zero) throw new InvalidOperationException("Window has no HWND yet.");
-                await GraphicsCaptureClient.CaptureToPngAsync(hwnd, path).ConfigureAwait(false);
-                host.capturedNames.Add(name);
+                await GraphicsCaptureClient.CaptureToPngAsync(hwnd, path, WaitForWpfPresent).ConfigureAwait(false);
+                host.captures.Add((name, null));
             }
             catch (Exception ex)
             {
@@ -686,7 +703,7 @@ internal sealed class UITestHost
                 win.UpdateLayout();
             }, DispatcherPriority.Render).Task.ConfigureAwait(false);
 
-        public async Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900)
+        public async Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900, float? threshold = null)
         {
             host.Log($"CapturePanel: id='{idOrTitle}' name='{name}' size={width}x{height}");
             var path = Path.Combine(host.outputDir, ScreenshotsDir, name + ".png");
@@ -707,9 +724,6 @@ internal sealed class UITestHost
                 // An embedded game (scene editor) must also draw at the new size.
                 await WaitForEditorGameResized(idOrTitle);
 
-                await host.dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render).Task.ConfigureAwait(false);
-                await Task.Delay(150).ConfigureAwait(false);
-
                 var (winInfo, hwnd) = await host.dispatcher.InvokeAsync(() =>
                 {
                     var floatWin = FindFloatingWindow(idOrTitle)
@@ -723,9 +737,9 @@ internal sealed class UITestHost
 
                 // WGC captures DWM composition output, including D3DImage interop content like the
                 // embedded scene preview's swap-chain.
-                await GraphicsCaptureClient.CaptureToPngAsync(hwnd, path).ConfigureAwait(false);
+                await GraphicsCaptureClient.CaptureToPngAsync(hwnd, path, WaitForWpfPresent).ConfigureAwait(false);
                 host.Log($"CapturePanel: wrote → {path}");
-                host.capturedNames.Add(name);
+                host.captures.Add((name, threshold));
             }
             catch (Exception ex)
             {
@@ -894,7 +908,7 @@ internal sealed class UITestHost
             try
             {
                 await GraphicsCaptureClient.CaptureToPngAsync(hwnd, path).ConfigureAwait(false);
-                host.capturedNames.Add(name);
+                host.captures.Add((name, null));
                 host.Log($"ScreenshotHwnd: wrote → {path}");
             }
             catch (Exception ex) { host.CaptureFailed(name, ex); }

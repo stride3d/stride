@@ -9,6 +9,7 @@ using Stride.Core;
 using Stride.Core.Mathematics;
 using Stride.Rendering;
 using Stride.Rendering.ComputeEffect;
+using System.Numerics;
 
 namespace Stride.Graphics.Tests;
 
@@ -63,7 +64,7 @@ public class TestUnorderedAccessAfterShaderResource : GraphicTestGameBase
         computeEffect.Parameters.Set(UnorderedAccessOnlyTextureShaderKeys.Output, texture);
         ((RendererBase)computeEffect).Draw(renderDrawContext);
 
-        var pixels = texture.GetData<Vector4>(commandList);
+        var pixels = texture.ReadBack<Vector4>(commandList).Wait();
 
         for (int y = 0; y < TextureSize; y++)
         {

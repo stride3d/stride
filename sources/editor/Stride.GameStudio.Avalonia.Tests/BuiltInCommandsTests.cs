@@ -42,7 +42,7 @@ public sealed class BuiltInCommandsTests
         {
             var host = fixture.Plugins;
             var builtIns = IdsOf(typeof(GameStudioCommands)).Concat(IdsOf(typeof(SessionCommands))).ToList();
-            Assert.Equal(32 + 21, builtIns.Count);
+            Assert.Equal(32 + 22, builtIns.Count);
             Assert.Equal(builtIns.Count, builtIns.Distinct().Count());
             foreach (var id in builtIns)
             {
@@ -91,6 +91,8 @@ public sealed class BuiltInCommandsTests
         Assert.False(host.CanExecuteCommand(Command(GameStudioCommands.CancelBuildId), context));
         Assert.Equal(fixture.Main.Build.BuildProjectCommand.CanExecute(null), host.CanExecuteCommand(Command(GameStudioCommands.BuildProjectId), context));
         Assert.Equal(fixture.Session.AddDependencyCommand.CanExecute(null), host.CanExecuteCommand(Command(SessionCommands.AddDependencyId), context));
+        // The shell has the window, and the package has a project
+        Assert.True(host.CanExecuteCommand(Command(SessionCommands.AddAssetPackId), context));
 
         // The asset view's Ctrl+Shift+C acts on the selected assets: nothing to copy without a selection
         fixture.Session.AssetCollection.SelectAssets([]);

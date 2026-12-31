@@ -23,7 +23,10 @@ public interface IUITestContext
     /// <summary>Awaits N successive render frames.</summary>
     Task WaitFrames(int n = 1);
 
-    /// <summary>Convenience: awaits asset build, shaders, dispatcher idle, one trailing frame, and rendering.</summary>
+    /// <summary>
+    /// Convenience: awaits asset build, shaders, thumbnails, dispatcher idle, one trailing frame, and rendering.
+    /// Throws when the thumbnails stop building before the last one.
+    /// </summary>
     Task WaitIdle();
 
     /// <summary>
@@ -51,8 +54,9 @@ public interface IUITestContext
     /// state. Lookup by <c>ContentId</c> for anchorable panels (e.g. "AssetView", "PropertyGrid",
     /// "SolutionExplorer", "BuildLog", "References") or by <c>Title</c> for asset-editor documents
     /// (e.g. "MainScene") which are added with empty ContentId and Title=asset.Url.
+    /// <paramref name="threshold"/> replaces the comparator's default LPIPS threshold for this capture.
     /// </summary>
-    Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900);
+    Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900, float? threshold = null);
 
     /// <summary>
     /// Polls the WPF Application.Windows set until a Window of class name
@@ -147,7 +151,7 @@ public interface IUITestContext
     /// <paramref name="modelAssetId"/>, at <paramref name="position"/>. Goes through
     /// <c>CreateEntityInRootCommand</c> with a custom <c>IEntityFactory</c>.
     /// </summary>
-    Task<bool> AddEntityToScene(string entityName, Guid modelAssetId, Stride.Core.Mathematics.Vector3 position);
+    Task<bool> AddEntityToScene(string entityName, Guid modelAssetId, System.Numerics.Vector3 position);
 
     /// <summary>
     /// Waits until the preview panel shows the initialized preview of the asset <paramref name="assetId"/>. Returns false on

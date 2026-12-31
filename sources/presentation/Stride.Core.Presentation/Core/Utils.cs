@@ -1,9 +1,11 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net) and Silicon Studio Corp. (https://www.siliconstudio.co.jp)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Text;
 using System.Text.RegularExpressions;
 using Stride.Core.Mathematics;
 using Stride.Core.Reflection;
+using Stride.Core.Storage;
 
 namespace Stride.Core.Presentation.Core;
 
@@ -27,12 +29,15 @@ public static partial class Utils
         return GetCamelCaseRegex().Replace(input, "$1 ");
     }
 
+    /// <summary>
+    /// Gets a color computed from the display name of a type and its <see cref="DisplayAttribute.CustomHue"/>, the same in every process.
+    /// </summary>
     public static Color4 GetUniqueColor(this Type type)
     {
         var displayAttribute = TypeDescriptorFactory.Default.AttributeRegistry.GetAttribute<DisplayAttribute>(type);
-        var hash = displayAttribute?.Name?.GetHashCode() ?? type.Name.GetHashCode();
-        hash = hash >> 16 ^ hash;
-        var hue = TypeDescriptorFactory.Default.AttributeRegistry.GetAttribute<DisplayAttribute>(type)?.CustomHue ?? hash % 360;
+        // Not string.GetHashCode(), which differs in each process
+        var hash = ObjectId.FromBytes(Encoding.UTF8.GetBytes(displayAttribute?.Name ?? type.Name)).Hash1;
+        var hue = displayAttribute is { CustomHue: not float.NaN } ? displayAttribute.CustomHue : hash % 360;
         return new ColorHSV(hue, 0.75f + (hash % 101 / 400f), 0.5f + (hash % 151 / 300f), 1).ToColor();
     }
 

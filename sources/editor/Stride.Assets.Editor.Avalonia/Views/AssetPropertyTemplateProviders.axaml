@@ -74,7 +74,7 @@
           <Button Theme="{StaticResource AddNewItemButtonTheme}"/>
         </StackPanel>
         <ToggleButton DockPanel.Dock="Left"
-                      Width="8" Height="8" HorizontalAlignment="Left"
+                      Width="20" Margin="-6,-2" HorizontalAlignment="Left" VerticalAlignment="Stretch"
                       Template="{StaticResource TreeExpanderToggleButton}"
                       IsChecked="{Binding $parent[sd:PropertyViewItem].IsExpanded}"
                       IsVisible="{Binding VisibleChildrenCount, Converter={sd:NumericToBool}}"/>

@@ -186,6 +186,12 @@
             <Image Source="{StaticResource ImageAddDependency}"/>
           </MenuItem.Icon>
         </MenuItem>
+        <MenuItem Name="AddAssetPackMenuItem"
+                  Command="{cmd:Command Stride.Project.AddAssetPack}">
+          <MenuItem.Icon>
+            <Image Source="{StaticResource ImagePackage}"/>
+          </MenuItem.Icon>
+        </MenuItem>
         <Separator/>
         <!-- Opens the solution in the IDE of the settings; the toolbar's drop-down picks another installed IDE -->
         <MenuItem Name="OpenInIDEMenuItem"

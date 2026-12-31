@@ -8,7 +8,7 @@ using Stride.Core;
 using Stride.Core.Annotations;
 using Stride.Core.Mathematics;
 using Stride.Rendering;
-using NVector4 = System.Numerics.Vector4;
+using System.Numerics;
 
 namespace Stride.Graphics
 {
@@ -17,23 +17,15 @@ namespace Stride.Graphics
     /// </summary>
     public class FastTextRenderer : ComponentBase
     {
-        private const int VertexBufferCount = 2;
-
-        private Buffer[] vertexBuffers;
-        private int activeVertexBufferIndex;
-        private VertexBufferBinding[] vertexBuffersBinding;
-
         private Buffer indexBuffer;
         private IndexBufferBinding indexBufferBinding;
 
         private MutablePipelineState pipelineState;
         private EffectInstance simpleEffect;
 
-        private InputElementDescription[][] inputElementDescriptions;
+        private InputElementDescription[] inputElements;
 
         private int charsToRenderCount;
-
-        private int VertexBufferLength => maxCharacterCount * 4;
 
         private int maxCharacterCount;
 
@@ -54,11 +46,8 @@ namespace Stride.Graphics
         {
             ReleaseResources();
 
-            activeVertexBufferIndex = -1;
             pipelineState = null;
-
-            for (int i = 0; i < VertexBufferCount; i++)
-                inputElementDescriptions[i] = null;
+            inputElements = null;
 
             charsToRenderCount = -1;
 
@@ -70,12 +59,6 @@ namespace Stride.Graphics
         /// </summary>
         private void ReleaseResources()
         {
-            for (int i = 0; i < VertexBufferCount; i++)
-                vertexBuffers[i].Dispose();
-
-            vertexBuffers = null;
-            vertexBuffersBinding = null;
-
             indexBuffer?.Dispose();
             indexBuffer = null;
             indexBufferBinding = null;
@@ -109,23 +92,12 @@ namespace Stride.Graphics
             indexBuffer = Buffer.Index.New(graphicsContext.CommandList.GraphicsDevice, indices);
             indexBufferBinding = new IndexBufferBinding(indexBuffer, true, indices.Length);
 
-            // Create vertex buffers
-            vertexBuffers = new Buffer[VertexBufferCount];
-            for (int j = 0; j < VertexBufferCount; j++)
-                vertexBuffers[j] = Buffer.Vertex.New(graphicsContext.CommandList.GraphicsDevice, new Vertex2DPositionTexture[VertexBufferLength], GraphicsResourceUsage.Dynamic);
-
-            vertexBuffersBinding = new VertexBufferBinding[VertexBufferCount];
-            for (int j = 0; j < VertexBufferCount; j++)
-                vertexBuffersBinding[j] = new VertexBufferBinding(vertexBuffers[j], Vertex2DPositionTexture.Layout, 0);
-
-            inputElementDescriptions = new InputElementDescription[VertexBufferCount][];
-            for (int j = 0; j < VertexBufferCount; j++)
-                inputElementDescriptions[j] = vertexBuffersBinding[j].Declaration.CreateInputElements();
+            inputElements = Vertex2DPositionTexture.Layout.CreateInputElements();
 
             // Create the pipeline state object
             pipelineState = new MutablePipelineState(graphicsContext.CommandList.GraphicsDevice);
             pipelineState.State.SetDefaults();
-            pipelineState.State.InputElements = inputElementDescriptions[0];
+            pipelineState.State.InputElements = inputElements;
             pipelineState.State.PrimitiveType = PrimitiveType.TriangleList;
 
             // Create the effect
@@ -136,7 +108,7 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        /// Begins text rendering (swaps and maps the vertex buffer to write to).
+        /// Begins text rendering.
         /// </summary>
         /// <param name="graphicsContext">The current GraphicsContext.</param>
         public void Begin([NotNull] GraphicsContext graphicsContext)
@@ -166,10 +138,10 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        /// Begins text rendering (swaps and maps the vertex buffer to write to).
+        /// Draws the strings added since <see cref="Begin"/>.
         /// </summary>
         /// <param name="graphicsContext">The current GraphicsContext.</param>
-        public unsafe void End([NotNull] GraphicsContext graphicsContext)
+        public void End([NotNull] GraphicsContext graphicsContext)
         {
             if (graphicsContext == null) throw new ArgumentNullException(nameof(graphicsContext));
 
@@ -186,13 +158,9 @@ namespace Stride.Graphics
             simpleEffect.Parameters.Set(SpriteEffectKeys.Color, TextColor);
             simpleEffect.Parameters.Set(SpriteBaseKeys.MatrixTransform, MatrixTransform);
 
-            // Swap vertex buffer
-            activeVertexBufferIndex = ++activeVertexBufferIndex >= VertexBufferCount ? 0 : activeVertexBufferIndex;
-
-            // Map the vertex buffer to write to
-            var mappedVertexBuffer = graphicsContext.CommandList.MapSubResource(vertexBuffers[activeVertexBufferIndex], 0, MapMode.WriteDiscard);
-            var mappedVertexData = new Span<NVector4>(mappedVertexBuffer.DataBox.DataPointer.ToPointer(), VertexBufferLength); // Note that we're using Vector4 instead of VertexPosition2DTexture for hardware acceleration, size of the two struct must match obviously
-            // We don't have to clear the buffer since we're writing all used data through GraphicsFastTextRendererGenerateVertices
+            // 4 vertices per character at most: line breaks and tabulations take none
+            var vertices = graphicsContext.CommandList.AllocateTransient(charsToRenderCount * 4 * Vertex2DPositionTexture.Size);
+            var mappedVertexData = vertices.AsSpan<Vector4>(); // Note that we're using Vector4 instead of VertexPosition2DTexture for hardware acceleration, size of the two struct must match obviously
 
             charsToRenderCount = 0;
 
@@ -206,9 +174,6 @@ namespace Stride.Graphics
                 mappedVertexData = mappedVertexData.Slice(charsWritten * 4);
             }
 
-            // Unmap the vertex buffer
-            graphicsContext.CommandList.UnmapSubResource(mappedVertexBuffer);
-
             // Update pipeline state
             pipelineState.State.SetDefaults();
             pipelineState.State.RootSignature = simpleEffect.RootSignature;
@@ -216,7 +181,7 @@ namespace Stride.Graphics
             pipelineState.State.DepthStencilState = DepthStencilStates.None;
             pipelineState.State.BlendState = BlendStates.AlphaBlend;
             pipelineState.State.Output.CaptureState(graphicsContext.CommandList);
-            pipelineState.State.InputElements = inputElementDescriptions[activeVertexBufferIndex];
+            pipelineState.State.InputElements = inputElements;
             pipelineState.Update();
 
             graphicsContext.CommandList.SetPipelineState(pipelineState.CurrentState);
@@ -226,13 +191,13 @@ namespace Stride.Graphics
             simpleEffect.Apply(graphicsContext);
 
             // Bind and draw
-            graphicsContext.CommandList.SetVertexBuffer(0, vertexBuffersBinding[activeVertexBufferIndex].Buffer, vertexBuffersBinding[activeVertexBufferIndex].Offset, vertexBuffersBinding[activeVertexBufferIndex].Stride);
+            graphicsContext.CommandList.SetVertexBuffer(0, vertices.Buffer, vertices.Offset, Vertex2DPositionTexture.Size);
             graphicsContext.CommandList.SetIndexBuffer(indexBufferBinding.Buffer, 0, indexBufferBinding.Is32Bit);
 
             graphicsContext.CommandList.DrawIndexed(charsToRenderCount * 6);
         }
 
-        static void GraphicsFastTextRendererGenerateVertices(RectangleF constantInfos, RectangleF renderInfos, string text, out int charsWritten, Span<NVector4> vertexBuffer)
+        static void GraphicsFastTextRendererGenerateVertices(RectangleF constantInfos, RectangleF renderInfos, string text, out int charsWritten, Span<Vector4> vertexBuffer)
         {
             float fX = renderInfos.X / renderInfos.Width;
             float fY = renderInfos.Y / renderInfos.Height;
@@ -243,14 +208,14 @@ namespace Stride.Graphics
 
             charsWritten = text.Length;
 
-            NVector4 charRect;
+            Vector4 charRect;
 
             charRect.Y = -(destination.Y * 2f - 1f);
 
             float invertedWidth = 1f / constantInfos.Width;
             float invertedHeight = 1f / constantInfos.Height;
 
-            Span<NVector4> offsetPerVertex = stackalloc NVector4[4]
+            Span<Vector4> offsetPerVertex = stackalloc Vector4[4]
             {
                 new(-destination.Width, +destination.Height, 0 * constantInfos.X * invertedWidth, 0 * constantInfos.Y * invertedHeight),
                 new(+destination.Width, +destination.Height, 1 * constantInfos.X * invertedWidth, 0 * constantInfos.Y * invertedHeight),
@@ -332,6 +297,6 @@ namespace Stride.Graphics
         /// <summary>
         /// A general matrix transformation for the text. Should include view and projection if needed.
         /// </summary>
-        public Matrix MatrixTransform { get; set; } = Matrix.Identity;
+        public Matrix4x4 MatrixTransform { get; set; } = Matrix4x4.Identity;
     }
 }

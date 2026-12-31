@@ -6,6 +6,7 @@ using Stride.Core;
 using Stride.Core.Mathematics;
 using Stride.Engine;
 using Stride.Graphics;
+using System.Numerics;
 
 namespace Stride.Rendering.Compositing;
 
@@ -60,7 +61,7 @@ public abstract class VirtualRealityProvider
     /// <param name="camera">The camera the renderer draws.</param>
     /// <param name="viewMatrices">Receives the view matrix of each view, <see cref="ViewCount"/> of them.</param>
     /// <param name="projectionMatrices">Receives the projection matrix of each view, <see cref="ViewCount"/> of them.</param>
-    protected internal abstract void ComputeViews(RenderContext context, CameraComponent camera, Span<Matrix> viewMatrices, Span<Matrix> projectionMatrices);
+    protected internal abstract void ComputeViews(RenderContext context, CameraComponent camera, Span<Matrix4x4> viewMatrices, Span<Matrix4x4> projectionMatrices);
 
     /// <summary>
     /// Takes the frame once every view is drawn into it, for example to submit it to the headset.

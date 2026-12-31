@@ -68,7 +68,8 @@ internal sealed class GpuFramePresenter : IDisposable
     private const TextureOptions SharedKeyedMutexNtHandle = TextureOptions.SharedKeyedMutex | TextureOptions.SharedNtHandle;
 
     // How long a frame handed to the compositor may wait to be drawn: past it, the compositor is taken to have lost it (its
-    // surface left the visual tree meanwhile, for instance) and the shared texture is replaced, so the view keeps getting frames
+    // surface left the visual tree meanwhile, for instance) and the shared texture is replaced, so the view keeps getting frames.
+    // Only once the compositor opened the texture: until then it is late, and still needs the texture's handle
     private static readonly TimeSpan LostFrameTimeout = TimeSpan.FromSeconds(1);
 
     private readonly OffscreenGameView view;
@@ -89,10 +90,10 @@ internal sealed class GpuFramePresenter : IDisposable
     private bool signalPending;
     private long frameInFlightSince;
 
-    // UI thread
+    // UI thread (the game thread reads importedVersion)
     private ICompositionGpuInterop? interop;
     private CompositionDrawingSurface? surface;
-    private int importedVersion = -1;
+    private volatile int importedVersion = -1;
     private ICompositionImportedGpuImage? importedImage;
     private ICompositionImportedGpuSemaphore? readySemaphore;
     private ICompositionImportedGpuSemaphore? releasedSemaphore;
@@ -190,7 +191,7 @@ internal sealed class GpuFramePresenter : IDisposable
                 return CopyFrameD3D11(commandList, backBuffer);
             if (frameInFlight)
             {
-                if (Stopwatch.GetElapsedTime(frameInFlightSince) < LostFrameTimeout)
+                if (importedVersion != textureVersion || Stopwatch.GetElapsedTime(frameInFlightSince) < LostFrameTimeout)
                     return false;
                 // The compositor never drew this frame: a new texture, which it imports anew
                 frameInFlight = false;
@@ -242,7 +243,7 @@ internal sealed class GpuFramePresenter : IDisposable
         var slot = d3dSlots[nextD3DSlot];
         if (slot.InFlight)
         {
-            if (Stopwatch.GetElapsedTime(slot.InFlightSince) < LostFrameTimeout)
+            if (!slot.IsOpened || Stopwatch.GetElapsedTime(slot.InFlightSince) < LostFrameTimeout)
                 return false;
             // The compositor never drew this frame: the slot starts again with a new texture, which it imports anew
             slot.InFlight = false;
@@ -256,6 +257,7 @@ internal sealed class GpuFramePresenter : IDisposable
             slot.Texture?.Dispose();
             slot.Texture = Texture.New2D(commandList.GraphicsDevice, backBuffer.Width, backBuffer.Height, Stride.Graphics.PixelFormat.R8G8B8A8_UNorm,
                 TextureFlags.RenderTarget | TextureFlags.ShaderResource, options: SharedKeyedMutexNtHandle);
+            slot.IsOpened = false;
             slot.Version++;
         }
 
@@ -280,7 +282,7 @@ internal sealed class GpuFramePresenter : IDisposable
         {
             if (exportableTexture == null && !ExportableTexture.IsSupported(commandList.GraphicsDevice))
             {
-                Fail($"The Vulkan device ({commandList.GraphicsDevice.Adapter.Description}) has no VK_KHR_external_memory_fd and VK_KHR_external_semaphore_fd.");
+                Fail($"The Vulkan device ({commandList.GraphicsDevice.Adapter.Description}) can't export textures and semaphores as POSIX file descriptors.");
                 return false;
             }
             // The compositor imported its own reference to the memory: this one can go
@@ -433,6 +435,7 @@ internal sealed class GpuFramePresenter : IDisposable
             TopLeftOrigin = true,
         });
         slot.ImportedVersion = version;
+        slot.Image.ImportCompleted.ContinueWith(_ => slot.IsOpened = true, TaskScheduler.Default);
     }
 
     private void ImportVulkan(int version, ExportableTexture? vkTexture)
@@ -491,6 +494,9 @@ internal sealed class GpuFramePresenter : IDisposable
 
         // Set by the game thread when it hands the frame over, cleared once the compositor drew it
         public volatile bool InFlight;
+
+        // Cleared by the game thread with a new texture, set once the compositor opened its handle
+        public volatile bool IsOpened;
 
         // When the game handed the frame over (game thread)
         public long InFlightSince;

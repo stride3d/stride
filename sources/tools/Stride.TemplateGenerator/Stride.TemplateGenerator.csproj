@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <IsPackable>false</IsPackable>
+    <!-- Template packages run it with the machine's dotnet, which may have only a newer runtime -->
+    <RollForward>Major</RollForward>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Mono.Options" />
@@ -20,6 +22,9 @@
     <!-- Inlines a referenced pack as `stride new` adds one: into the package's folders, its paths rewritten. -->
     <Compile Include="..\..\engine\Stride.Assets\Templates\AssetPackPlacement.cs">
       <Link>AssetPackPlacement.cs</Link>
+    </Compile>
+    <Compile Include="..\..\engine\Stride.Assets\Templates\AssetPackRequirements.cs">
+      <Link>AssetPackRequirements.cs</Link>
     </Compile>
     <Compile Include="..\..\assets\Stride.Core.Assets\Templates\TemplateType.cs">
       <Link>TemplateType.cs</Link>

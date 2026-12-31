@@ -10,6 +10,7 @@ using Stride.Core.Mathematics;
 using Stride.Core.Threading;
 using Stride.Graphics;
 using Buffer = Stride.Graphics.Buffer;
+using System.Numerics;
 
 namespace Stride.Rendering
 {
@@ -19,13 +20,14 @@ namespace Stride.Rendering
         public int ModelTransformUsage;
 
         // Data
-        public Matrix[] WorldMatrices;
-        public Matrix[] WorldInverseMatrices;
+        public Matrix4x4[] WorldMatrices;
+        public Matrix4x4[] WorldInverseMatrices;
 
         // GPU buffers
         public bool BuffersManagedByUser;
         public Buffer InstanceWorldBuffer;
         public Buffer InstanceWorldInverseBuffer;
+        public RenderInstancing Source;
     }
 
     public class InstancingRenderFeature : SubRenderFeature
@@ -88,6 +90,7 @@ namespace Stride.Rendering
                     instancingData.WorldInverseMatrices = renderInstancing.WorldInverseMatrices;
                     instancingData.InstanceWorldBuffer = renderInstancing.InstanceWorldBuffer;
                     instancingData.InstanceWorldInverseBuffer = renderInstancing.InstanceWorldInverseBuffer;
+                    instancingData.Source = renderInstancing;
 
                     bufferUploaded[renderInstancing.InstanceWorldBuffer] = renderInstancing.BuffersManagedByUser;
                 }
@@ -164,13 +167,13 @@ namespace Stride.Rendering
         {
             var renderObjectInstancingData = RootRenderFeature.RenderData.GetData(renderObjectInstancingDataInfoKey);
 
-            // Upload buffers data per render object
-            foreach (var renderObject in RootRenderFeature.RenderObjects)
+            // Upload buffers data per visible render object: Extract does not update the data of the others
+            foreach (var objectNodeReference in RootRenderFeature.ObjectNodeReferences)
             {
                 if (instancingResourceGroupKey.Index < 0)
                     continue;
 
-                var renderMesh = renderObject as RenderMesh;
+                var renderMesh = RootRenderFeature.GetObjectNode(objectNodeReference).RenderObject as RenderMesh;
                 if (renderMesh == null)
                     continue;
 
@@ -179,10 +182,15 @@ namespace Stride.Rendering
                 if (instancingData.InstanceCount <= 0 || instancingData.BuffersManagedByUser || !bufferUploaded.TryGetValue(instancingData.InstanceWorldBuffer, out var uploaded) || uploaded)
                     continue;
 
+                // A buffer keeps what was written into it last, so matrices that did not change since are not uploaded again. Version 0 means that nobody counts the changes.
+                bufferUploaded[instancingData.InstanceWorldBuffer] = true;
+                var source = instancingData.Source;
+                if (source.Version != 0 && source.UploadedVersion == source.Version)
+                    continue;
+
                 SetBufferData(context.CommandList, instancingData.InstanceWorldBuffer, instancingData.WorldMatrices, instancingData.InstanceCount);
                 SetBufferData(context.CommandList, instancingData.InstanceWorldInverseBuffer, instancingData.WorldInverseMatrices, instancingData.InstanceCount);
-
-                bufferUploaded[instancingData.InstanceWorldBuffer] = true;
+                source.UploadedVersion = source.Version;
             }
 
             // Assign buffers to render node

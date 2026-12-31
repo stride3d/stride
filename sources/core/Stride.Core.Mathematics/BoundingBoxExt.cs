@@ -4,6 +4,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Numerics;
 
 namespace Stride.Core.Mathematics;
 
@@ -77,15 +78,15 @@ public struct BoundingBoxExt : IEquatable<BoundingBoxExt>, ISpanFormattable
     /// <summary>
     /// Transform this Bounding box
     /// </summary>
-    /// <param name="world">The transform to apply to the bounding box.</param>
-    public void Transform(Matrix world)
+    /// <param name="world">The transform to apply to the bounding box, which is not a projection.</param>
+    public void Transform(Matrix4x4 world)
     {
         // http://zeuxcg.org/2010/10/17/aabb-from-obb-with-component-wise-abs/
         // Compute transformed AABB (by world)
         var center = Center;
         var extent = Extent;
 
-        Vector3.TransformCoordinate(ref center, ref world, out Center);
+        Center = Vector3.Transform(center, world);
 
         // Update world matrix into absolute form
         unsafe
@@ -100,7 +101,7 @@ public struct BoundingBoxExt : IEquatable<BoundingBoxExt>, ISpanFormattable
             }
         }
 
-        Vector3.TransformNormal(ref extent, ref world, out Extent);
+        Extent = Vector3.TransformNormal(extent, world);
     }
 
     /// <summary>
@@ -108,21 +109,25 @@ public struct BoundingBoxExt : IEquatable<BoundingBoxExt>, ISpanFormattable
     /// </summary>
     /// <param name="value1">The first box to merge.</param>
     /// <param name="value2">The second box to merge.</param>
-    /// <param name="result">When the method completes, contains the newly constructed bounding box.</param>
+    /// <returns>The newly constructed bounding box.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void Merge(ref readonly BoundingBoxExt value1, ref readonly BoundingBoxExt value2, out BoundingBoxExt result)
+    public static BoundingBoxExt Merge(BoundingBoxExt value1, BoundingBoxExt value2)
     {
-        var maximum = Vector3.Max(value1.Maximum, value2.Maximum);
-        var minimum = Vector3.Min(value1.Minimum, value2.Minimum);
-
-        result.Center = (minimum + maximum) / 2;
-        result.Extent = (maximum - minimum) / 2;
+        return new BoundingBoxExt(Vector3.Min(value1.Minimum, value2.Minimum), Vector3.Max(value1.Maximum, value2.Maximum));
     }
 
     /// <inheritdoc/>
     public readonly bool Equals(BoundingBoxExt other)
     {
-        return Center.Equals(other.Center) && Extent.Equals(other.Extent);
+        return Center == other.Center && Extent == other.Extent;
+    }
+
+    /// <summary>Determines whether every component of a box differs from the same component of this one by less than a tolerance.</summary>
+    /// <param name="other">The box to compare with this instance.</param>
+    /// <param name="tolerance">The difference of a component from which the two are not near.</param>
+    public readonly bool NearEquals(BoundingBoxExt other, float tolerance = MathUtil.ZeroTolerance)
+    {
+        return Center.NearEquals(other.Center, tolerance) && Extent.NearEquals(other.Extent, tolerance);
     }
 
     /// <inheritdoc/>

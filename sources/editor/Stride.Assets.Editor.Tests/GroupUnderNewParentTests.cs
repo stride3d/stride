@@ -7,6 +7,7 @@ using Stride.Core.Mathematics;
 using Stride.Engine;
 using static Stride.Assets.Editor.Tests.EntityHierarchyEditorTests;
 using static Stride.Assets.Editor.Tests.SceneEditingCommandsTests;
+using System.Numerics;
 
 namespace Stride.Assets.Editor.Tests;
 
@@ -23,7 +24,7 @@ public sealed class GroupUnderNewParentTests
         var editor = await OpenEditorAsync(fixture);
         var (box, parent, child) = Place(fixture, editor);
         // The parent turns: the child keeps its place and its rotation in the world when it changes parent
-        Update(fixture, parent, nameof(TransformComponent.Rotation), Quaternion.RotationY(MathUtil.PiOverTwo));
+        Update(fixture, parent, nameof(TransformComponent.Rotation), Quaternion.CreateRotationY(MathUtil.PiOverTwo));
         var childWorld = World(child);
         editor.SelectedContent.Add(box);
         editor.SelectedContent.Add(child);

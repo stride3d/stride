@@ -8,6 +8,7 @@ using Stride.Core.Mathematics;
 using Stride.Core.Presentation.Commands;
 using Stride.Core.Translation;
 using Stride.Engine;
+using System.Numerics;
 
 namespace Stride.Assets.Editor.ViewModels;
 

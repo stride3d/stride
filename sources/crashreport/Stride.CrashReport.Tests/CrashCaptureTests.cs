@@ -211,7 +211,11 @@ public class CrashCaptureTests
                 return;
             }
 
-            var json = Assert.Single(Directory.GetFiles(appDir, "crash-*.json", SearchOption.AllDirectories));
+            // The files tell how far the reporter got: native-<pid>.dmp is a dump whose report was not written.
+            var files = Directory.GetFiles(appDir, "*", SearchOption.AllDirectories).Select(path => $"{Path.GetFileName(path)} ({new FileInfo(path).Length} bytes)");
+            var jsonFiles = Directory.GetFiles(appDir, "crash-*.json", SearchOption.AllDirectories);
+            Assert.True(jsonFiles.Length == 1, $"the store must hold one crash (files: [{string.Join(", ", files)}], output: {output})");
+            var json = jsonFiles[0];
             var crash = StoredCrash.FromJson(File.ReadAllText(json));
             Assert.Equal("TestProbe", crash.Application);
             Assert.StartsWith("NativeCrash|", crash.Signature);
@@ -303,7 +307,8 @@ public class CrashCaptureTests
         }
     }
 
-    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(60);
+    // Between the 2 minutes a crashing process waits for the reporter and the 5 of CI's --blame-hang-timeout.
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromMinutes(3);
 
     private static string CreateWorkDirectory(string mode)
     {

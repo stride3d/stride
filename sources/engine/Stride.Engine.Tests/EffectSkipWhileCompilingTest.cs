@@ -16,6 +16,7 @@ using Stride.Rendering.Materials;
 using Stride.Rendering.ProceduralModels;
 using Stride.Shaders;
 using Stride.Shaders.Compiler;
+using System.Numerics;
 
 namespace Stride.Engine.Tests
 {

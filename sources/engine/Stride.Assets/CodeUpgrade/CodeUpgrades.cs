@@ -12,6 +12,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Editing;
 using Microsoft.CodeAnalysis.Formatting;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Stride.Assets;
 
@@ -251,6 +252,37 @@ public static partial class CodeUpgrades
     }
 
     /// <summary>
+    /// Migrates a removed parameter at call sites: <c>BufferPool.New(allocator, device, size)</c> → <c>BufferPool.New(device, size)</c>.
+    /// Matches the method(s) named <paramref name="methodName"/> on <paramref name="declaringType"/> (its full metadata
+    /// name) that have a parameter named <paramref name="parameterName"/>, and removes the argument passed to it, named or
+    /// positional, at every invocation, object creation (including <c>new(...)</c>) and <c>this</c>/<c>base</c>
+    /// initializer. The argument expression goes with its side effects: use it only for a parameter the method ignored.
+    /// Use <c>".ctor"</c> as <paramref name="methodName"/> for constructors.
+    /// </summary>
+    public static SymbolRewrite ArgumentRemove(string declaringType, string methodName, string parameterName)
+    {
+        ArgumentNullException.ThrowIfNull(declaringType);
+        ArgumentNullException.ThrowIfNull(methodName);
+        ArgumentNullException.ThrowIfNull(parameterName);
+        return new SymbolRewrite(
+            compilation => ResolveMembers(compilation, declaringType, methodName)
+                .Where(member => member is IMethodSymbol method && method.Parameters.Any(p => p.Name == parameterName)),
+            (editor, referenceNode, symbol) =>
+            {
+                if (GetArgumentList(referenceNode) is not { } argumentList || symbol is not IMethodSymbol method)
+                    return;
+
+                var index = method.Parameters.IndexOf(method.Parameters.First(p => p.Name == parameterName));
+                var arguments = argumentList.Arguments;
+                var argument = arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == parameterName);
+                if (argument is null && index < arguments.Count && arguments.Take(index + 1).All(a => a.NameColon is null))
+                    argument = arguments[index];
+                if (argument is not null)
+                    editor.RemoveNode(argument, SyntaxRemoveOptions.KeepNoTrivia);
+            }) { Description = methodName == ".ctor" ? $"Remove the argument `{parameterName}` of the `{TypeName(declaringType)}` constructor" : $"Remove the argument `{parameterName}` of `{TypeName(declaringType)}.{methodName}`" };
+    }
+
+    /// <summary>
     /// Migrates a static member that moved to another (non-nested) type, optionally renamed:
     /// <c>Utilities.FreeMemory(p)</c> → <c>MemoryUtilities.Free(p)</c>. Alias and <c>using static</c>
     /// references become fully qualified, since the new type can't be assumed in scope. So do crefs:
@@ -333,7 +365,11 @@ public static partial class CodeUpgrades
     /// <paramref name="memberName"/> on <paramref name="declaringType"/> (its full metadata name) and renames each
     /// reference, keeping its receiver, arguments and trivia; conditional access and method groups too.
     /// </summary>
-    public static SymbolRewrite MemberRename(string declaringType, string memberName, string newMemberName)
+    /// <param name="leaveNumericUses">
+    /// Whether a use of the member as a number (cast to a number or to another enum, or an operand of an arithmetic or ordering
+    /// operator) is left as it is, for a member whose enum type changed its values: the compile error shows it.
+    /// </param>
+    public static SymbolRewrite MemberRename(string declaringType, string memberName, string newMemberName, bool leaveNumericUses = false)
     {
         ArgumentNullException.ThrowIfNull(declaringType);
         ArgumentNullException.ThrowIfNull(memberName);
@@ -344,36 +380,56 @@ public static partial class CodeUpgrades
             {
                 if (referenceNode is not SimpleNameSyntax name || name.Identifier.ValueText != memberName)
                     return;
+                if (leaveNumericUses && IsUsedAsNumber(editor.SemanticModel, ReferenceExpression(name)))
+                    return;
 
-                // WithIdentifier keeps the type argument list of a generic name
-                editor.ReplaceNode(name, name.WithIdentifier(SyntaxFactory.Identifier(name.Identifier.LeadingTrivia, newMemberName, name.Identifier.TrailingTrivia)));
+                editor.ReplaceNode(name, Renamed(name, newMemberName));
             }) { Description = $"Rename `{TypeName(declaringType)}.{memberName}` to `{newMemberName}`", Names = MemberNames(memberName) };
     }
 
     /// <summary>
-    /// Migrates a type renamed or moved to another namespace: <c>OldNs.Foo</c> → <c>NewNs.Bar</c>. A qualified reference
-    /// (in code, a <c>using</c> alias or a cref) gets the new full name; a simple one gets the new name, and its file the
-    /// <c>using</c> of the new namespace when the namespace changed.
+    /// Migrates a type renamed or moved to another namespace: <c>OldNs.Foo</c> → <c>NewNs.Bar</c>, or
+    /// <c>GraphicsResourceUsage</c> → <c>CpuAccess</c> in its namespace. Each reference is renamed, keeping its type arguments:
+    /// declarations, casts, <c>typeof</c>, <c>nameof</c>, the receiver of a static member, crefs, and the <c>using</c>
+    /// directives that name it. When the namespace changes, a qualified reference (in code, a <c>using</c> alias or a cref) gets
+    /// the new full name, and the file of a simple one gets the <c>using</c> of the new namespace. A name of an alias stays. An
+    /// attribute written without its suffix stays without it. A number cast to a renamed enum is left as it is, as the values of
+    /// the new enum may differ: the compile error shows it.
     /// </summary>
     /// <param name="typeName">The full metadata name of the type, e.g. <c>"Stride.Rendering.Compositing.VRRendererSettings"</c>.</param>
-    /// <param name="newTypeName">The new full name of the type.</param>
+    /// <param name="newTypeName">The new full name of the type, or its new name alone when it stays in its namespace.</param>
     public static SymbolRewrite TypeRename(string typeName, string newTypeName)
     {
         ArgumentNullException.ThrowIfNull(typeName);
         ArgumentNullException.ThrowIfNull(newTypeName);
         var oldName = TypeName(typeName);
-        var newName = TypeName(newTypeName);
+        oldName = oldName[(oldName.LastIndexOf('.') + 1)..];
+        var oldNamespace = typeName[..^(oldName.Length + 1)];
+        if (!newTypeName.Contains('.'))
+            newTypeName = oldNamespace + "." + newTypeName;
+        var newName = newTypeName[(newTypeName.LastIndexOf('.') + 1)..];
         var newNamespace = newTypeName[..^(newName.Length + 1)];
-        var sameNamespace = typeName[..^oldName.Length] == newTypeName[..^newName.Length];
+        var sameNamespace = oldNamespace == newNamespace;
 
         return new SymbolRewrite(
             compilation => compilation.GetTypeByMetadataName(typeName) is { } type ? [type] : [],
             (editor, referenceNode, symbol) =>
             {
-                if (referenceNode is not SimpleNameSyntax name || name.Identifier.ValueText != oldName)
+                if (referenceNode is not SimpleNameSyntax name)
+                    return;
+                string identifier;
+                if (name.Identifier.ValueText == oldName)
+                    identifier = newName;
+                // An attribute may be written without its suffix
+                else if (name.Identifier.ValueText + "Attribute" == oldName && newName.EndsWith("Attribute", StringComparison.Ordinal))
+                    identifier = newName[..^"Attribute".Length];
+                else
                     return;
 
-                var renamed = name.WithIdentifier(SyntaxFactory.Identifier(name.Identifier.LeadingTrivia, newName, name.Identifier.TrailingTrivia));
+                if (symbol is ITypeSymbol { TypeKind: TypeKind.Enum } && IsCastOfAnotherType(editor.SemanticModel, name))
+                    return;
+
+                var renamed = Renamed(name, identifier);
                 switch (name.Parent)
                 {
                     case QualifiedNameSyntax qualified when qualified.Right == name:
@@ -397,6 +453,275 @@ public static partial class CodeUpgrades
 
         // A reference through global:: keeps it
         string FullName(SyntaxNode qualified) => qualified.ToString().StartsWith("global::", StringComparison.Ordinal) ? "global::" + newTypeName : newTypeName;
+
+        // The type of a cast whose operand is not of that type: (OldEnum)2. The type is compared as this document binds it, as the
+        // symbol of the reference may come from another project that sees the type through its source rather than its assembly.
+        static bool IsCastOfAnotherType(SemanticModel semanticModel, SimpleNameSyntax name)
+        {
+            SyntaxNode typeSyntax = name;
+            while (typeSyntax.Parent is QualifiedNameSyntax qualified && qualified.Right == typeSyntax
+                || typeSyntax.Parent is AliasQualifiedNameSyntax aliasQualified && aliasQualified.Name == typeSyntax)
+                typeSyntax = typeSyntax.Parent;
+            return typeSyntax.Parent is CastExpressionSyntax cast && cast.Type == typeSyntax
+                && !SymbolEqualityComparer.Default.Equals(semanticModel.GetTypeInfo(cast.Expression).Type, semanticModel.GetTypeInfo(cast.Type).Type);
+        }
+    }
+
+    /// <summary>
+    /// Migrates a parameter or a member that types lost, where its value said what they now always do:
+    /// <c>Texture.New2D(device, 64, 64, format, flags, GraphicsResourceUsage.Default)</c> → <c>Texture.New2D(device, 64, 64, format, flags)</c>.
+    /// Removes the argument, the object initializer assignment or the assignment statement that gives one of the members of an enum,
+    /// as written, to a method, constructor, property or field of one of the types. A value through a conditional or a variable stays,
+    /// for the compile error. Put this rewrite after the other rewrites of its batch, as the nodes it removes may hold their edits.
+    /// </summary>
+    /// <param name="enumType">The full metadata name of the enum.</param>
+    /// <param name="memberNames">The members whose value goes.</param>
+    /// <param name="forTypes">The full names of the types whose parameter or member went.</param>
+    public static SymbolRewrite EnumValueRemove(string enumType, string[] memberNames, string[] forTypes)
+    {
+        ArgumentNullException.ThrowIfNull(enumType);
+        ArgumentNullException.ThrowIfNull(memberNames);
+        ArgumentNullException.ThrowIfNull(forTypes);
+        return new SymbolRewrite(
+            compilation => memberNames.SelectMany(m => ResolveMembers(compilation, enumType, m)).Where(x => x is IFieldSymbol { ContainingType.TypeKind: TypeKind.Enum }),
+            (editor, referenceNode, symbol) =>
+            {
+                if (referenceNode is not SimpleNameSyntax name || name.Parent is NameMemberCrefSyntax)
+                    return;
+
+                var expression = SkipParentheses(ReferenceExpression(name));
+                if (!GoesTo(editor.SemanticModel, expression, forTypes))
+                    return;
+                switch (expression.Parent)
+                {
+                    case ArgumentSyntax argument:
+                        editor.RemoveNode(argument, SyntaxRemoveOptions.KeepNoTrivia);
+                        break;
+                    case AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax } assignment:
+                        editor.RemoveNode(assignment, SyntaxRemoveOptions.KeepNoTrivia);
+                        break;
+                    case AssignmentExpressionSyntax { Parent: ExpressionStatementSyntax statement }:
+                        editor.RemoveNode(statement, SyntaxRemoveOptions.KeepNoTrivia);
+                        break;
+                }
+            }) { Description = $"Remove the arguments and assignments that give {string.Join(", ", memberNames.Select(m => $"`{TypeName(enumType)}.{m}`"))} to {string.Join(" or ", forTypes.Select(t => $"`{TypeName(t)}`"))}",
+                 Names = memberNames };
+    }
+
+    /// <summary>
+    /// Migrates a member of an enum renamed: <c>GraphicsResourceUsage.Dynamic</c> → <c>GraphicsResourceUsage.Write</c>. Only
+    /// the name of the member changes, so that it composes with a <see cref="TypeRename"/> of the enum in the same batch
+    /// (<c>CpuAccess.Write</c>), through <c>using static</c> too. A use of the member as a number (cast to a number or to
+    /// another enum, or an operand of an arithmetic or ordering operator) is left as it is, as its value may have changed: the
+    /// compile error shows it.
+    /// </summary>
+    /// <param name="enumType">The full metadata name of the enum.</param>
+    /// <param name="memberName">The member.</param>
+    /// <param name="newMemberName">Its new name.</param>
+    /// <param name="mergedWith">
+    /// The member of the enum that also becomes <paramref name="newMemberName"/>, when two members merge into one. A test of
+    /// <paramref name="memberName"/> would then also match that member, so the member is renamed only where it is a value: assigned,
+    /// returned, passed for a parameter of the enum type, or a default value. A test of it (<c>==</c>, <c>!=</c>, a pattern, a case
+    /// label) is left as it is, except where the test of <paramref name="mergedWith"/> does the same: in an <c>or</c> pattern with it,
+    /// and in a <c>switch</c> where its case label or arm has the same body as the one of <paramref name="mergedWith"/>, its label or
+    /// arm goes. A cref of it stays too, as it says something of that member alone. Put this rewrite after the other rewrites of its
+    /// batch, as the labels and arms it removes may hold their edits.
+    /// </param>
+    public static SymbolRewrite EnumMemberRename(string enumType, string memberName, string newMemberName, string mergedWith = null)
+    {
+        ArgumentNullException.ThrowIfNull(enumType);
+        ArgumentNullException.ThrowIfNull(memberName);
+        ArgumentNullException.ThrowIfNull(newMemberName);
+        return new SymbolRewrite(
+            compilation => ResolveMembers(compilation, enumType, memberName).Where(x => x is IFieldSymbol { ContainingType.TypeKind: TypeKind.Enum }),
+            (editor, referenceNode, symbol) =>
+            {
+                if (referenceNode is not SimpleNameSyntax name || name.Identifier.ValueText != memberName)
+                    return;
+
+                // A cref of a merged member says something of that member alone: it stays. A cref has no value that goes anywhere.
+                if (name.Parent is NameMemberCrefSyntax)
+                {
+                    if (mergedWith is null)
+                        editor.ReplaceNode(name, Renamed(name, newMemberName));
+                    return;
+                }
+
+                var expression = SkipParentheses(ReferenceExpression(name));
+                if (IsUsedAsNumber(editor.SemanticModel, expression))
+                    return;
+                if (mergedWith is null)
+                {
+                    editor.ReplaceNode(name, Renamed(name, newMemberName));
+                    return;
+                }
+
+                // The enum as this document binds it: the symbol of the reference may come from another project, which sees the
+                // enum through its source rather than its assembly
+                if (editor.SemanticModel.GetTypeInfo(expression).Type is not INamedTypeSymbol type)
+                    return;
+                if (IsValue(editor.SemanticModel, expression, type))
+                    editor.ReplaceNode(name, Renamed(name, newMemberName));
+                else
+                    MergeTest(editor, expression, type);
+            }) { Description = mergedWith is null ? $"Rename `{TypeName(enumType)}.{memberName}` to `{newMemberName}`" : $"Rename `{TypeName(enumType)}.{memberName}` to `{newMemberName}`, as `{mergedWith}` is",
+                 Names = MemberNames(memberName) };
+
+        // Where the member is a value the code gives on: a variable, field or parameter default value, the right of an assignment, a
+        // returned value, or an argument for a parameter of the enum type; through a conditional or a switch expression
+        static bool IsValue(SemanticModel semanticModel, ExpressionSyntax expression, INamedTypeSymbol type)
+        {
+            var node = OutermostValue(expression);
+            return node.Parent switch
+            {
+                EqualsValueClauseSyntax => true,
+                AssignmentExpressionSyntax assignment => assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) && assignment.Right == node,
+                ReturnStatementSyntax or ArrowExpressionClauseSyntax or LambdaExpressionSyntax => true,
+                ArgumentSyntax argument => semanticModel.GetOperation(argument) is IArgumentOperation { Parameter: { } parameter }
+                    && SymbolEqualityComparer.Default.Equals(parameter.OriginalDefinition.Type, type),
+                _ => false,
+            };
+        }
+
+        // A test of the member that a test of mergedWith next to it already does: the label, arm or alternative goes
+        void MergeTest(DocumentEditor editor, ExpressionSyntax expression, INamedTypeSymbol type)
+        {
+            var semanticModel = editor.SemanticModel;
+            switch (expression.Parent)
+            {
+                case CaseSwitchLabelSyntax label:
+                    MergeLabel(label);
+                    break;
+
+                case ConstantPatternSyntax { Parent: CasePatternSwitchLabelSyntax { WhenClause: null } label }:
+                    MergeLabel(label);
+                    break;
+
+                case ConstantPatternSyntax { Parent: BinaryPatternSyntax binary } pattern when binary.IsKind(SyntaxKind.OrPattern):
+                {
+                    // Default or Immutable: the alternative goes, when mergedWith is one of the or-pattern
+                    SyntaxNode top = binary;
+                    while (top.Parent is BinaryPatternSyntax parent && parent.IsKind(SyntaxKind.OrPattern))
+                        top = parent;
+                    var alternatives = top.DescendantNodesAndSelf(x => x is BinaryPatternSyntax b && b.IsKind(SyntaxKind.OrPattern)).OfType<ConstantPatternSyntax>();
+                    if (!alternatives.Any(x => IsMergedWith(x.Expression)))
+                        break;
+                    var keepLeft = binary.Right == pattern;
+                    editor.ReplaceNode(binary, (current, _) =>
+                    {
+                        var currentBinary = (BinaryPatternSyntax)current;
+                        return (keepLeft ? currentBinary.Left : currentBinary.Right).WithTriviaFrom(currentBinary);
+                    });
+                    break;
+                }
+
+                case ConstantPatternSyntax { Parent: SwitchExpressionArmSyntax { WhenClause: null } arm }:
+                {
+                    var switchExpression = (SwitchExpressionSyntax)arm.Parent;
+                    if (switchExpression.Arms.Any(x => x != arm && x.WhenClause is null && x.Pattern is ConstantPatternSyntax constant && IsMergedWith(constant.Expression)
+                        && SyntaxFactory.AreEquivalent(x.Expression, arm.Expression, topLevel: false)))
+                        editor.RemoveNode(arm, SyntaxRemoveOptions.KeepNoTrivia);
+                    break;
+                }
+            }
+
+            void MergeLabel(SwitchLabelSyntax label)
+            {
+                var section = (SwitchSectionSyntax)label.Parent;
+                var switchStatement = (SwitchStatementSyntax)section.Parent;
+                var mergedSection = switchStatement.Sections.FirstOrDefault(x => x.Labels.Any(IsMergedWithLabel));
+                if (mergedSection is null)
+                    return;
+                if (mergedSection != section && !SyntaxFactory.AreEquivalent(mergedSection.Statements, section.Statements, topLevel: false))
+                    return;
+
+                // The whole section when the label was its only one
+                if (mergedSection != section && section.Labels.Count == 1)
+                    editor.RemoveNode(section, SyntaxRemoveOptions.KeepNoTrivia);
+                else
+                    editor.RemoveNode(label, SyntaxRemoveOptions.KeepNoTrivia);
+            }
+
+            bool IsMergedWithLabel(SwitchLabelSyntax label) => label switch
+            {
+                CaseSwitchLabelSyntax caseLabel => IsMergedWith(caseLabel.Value),
+                CasePatternSwitchLabelSyntax { WhenClause: null, Pattern: ConstantPatternSyntax constant } => IsMergedWith(constant.Expression),
+                _ => false,
+            };
+
+            bool IsMergedWith(ExpressionSyntax value)
+                => semanticModel.GetSymbolInfo(value).Symbol is IFieldSymbol field && field.Name == mergedWith
+                    && SymbolEqualityComparer.Default.Equals(field.ContainingType, type);
+        }
+    }
+
+    // Where the value goes to one of the types: an argument for a method or constructor of it, or the right of an assignment to a
+    // property or field of it
+    private static bool GoesTo(SemanticModel semanticModel, ExpressionSyntax expression, string[] typeNames)
+    {
+        var node = OutermostValue(expression);
+        var target = node.Parent switch
+        {
+            ArgumentSyntax argument => (semanticModel.GetOperation(argument) as IArgumentOperation)?.Parameter?.ContainingSymbol,
+            AssignmentExpressionSyntax assignment when assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) && assignment.Right == node
+                => semanticModel.GetSymbolInfo(assignment.Left).Symbol,
+            _ => null,
+        };
+        return target?.ContainingType is { } type && typeNames.Contains(type.ToDisplayString());
+    }
+
+    // The expression a conditional or a switch expression gives the value through
+    private static SyntaxNode OutermostValue(ExpressionSyntax expression)
+    {
+        SyntaxNode node = expression;
+        while (true)
+        {
+            if (node.Parent is ConditionalExpressionSyntax conditional && conditional.Condition != node)
+                node = SkipParentheses(conditional);
+            else if (node.Parent is SwitchExpressionArmSyntax arm && arm.Expression == node)
+                node = SkipParentheses((SwitchExpressionSyntax)arm.Parent);
+            else
+                return node;
+        }
+    }
+
+    // A simple name with another identifier; WithIdentifier keeps the type argument list of a generic name
+    private static SimpleNameSyntax Renamed(SimpleNameSyntax name, string newName)
+        => name.WithIdentifier(SyntaxFactory.Identifier(name.Identifier.LeadingTrivia, newName, name.Identifier.TrailingTrivia));
+
+    // The expression a member reference is: x.Member, x?.Member (the whole conditional access), or the name alone
+    private static ExpressionSyntax ReferenceExpression(SimpleNameSyntax name)
+    {
+        ExpressionSyntax expression = name;
+        if (name.Parent is MemberAccessExpressionSyntax access && access.Name == name)
+            expression = access;
+        else if (name.Parent is MemberBindingExpressionSyntax binding && binding.Name == name)
+            expression = binding;
+        while (expression.Parent is ConditionalAccessExpressionSyntax conditional && conditional.WhenNotNull == expression)
+            expression = conditional;
+        return expression;
+    }
+
+    private static ExpressionSyntax SkipParentheses(ExpressionSyntax expression)
+    {
+        while (expression.Parent is ParenthesizedExpressionSyntax parenthesized)
+            expression = parenthesized;
+        return expression;
+    }
+
+    // A value used as a number: cast to another type, or an operand of an arithmetic, bitwise or ordering operator or pattern
+    private static bool IsUsedAsNumber(SemanticModel semanticModel, ExpressionSyntax expression)
+    {
+        expression = SkipParentheses(expression);
+        return expression.Parent switch
+        {
+            CastExpressionSyntax cast => !SymbolEqualityComparer.Default.Equals(semanticModel.GetTypeInfo(cast.Type).Type, semanticModel.GetTypeInfo(expression).Type),
+            BinaryExpressionSyntax binary => binary.Kind() is not (SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression or SyntaxKind.CoalesceExpression
+                or SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression or SyntaxKind.AsExpression or SyntaxKind.IsExpression),
+            AssignmentExpressionSyntax assignment => assignment.Kind() is not (SyntaxKind.SimpleAssignmentExpression or SyntaxKind.CoalesceAssignmentExpression),
+            PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax or RelationalPatternSyntax => true,
+            _ => false,
+        };
     }
 
     /// <summary>
@@ -461,23 +786,268 @@ public static partial class CodeUpgrades
                     break;
             }
         }
+    }
 
-        // A statement, a for-loop initializer or increment, and the expression body of a member or lambda returning nothing
-        static bool IsValueDiscarded(SemanticModel semanticModel, ExpressionSyntax call)
+    // A statement, a for-loop initializer or increment, and the expression body of a member or lambda returning nothing
+    private static bool IsValueDiscarded(SemanticModel semanticModel, ExpressionSyntax call)
+    {
+        return call.Parent switch
         {
-            return call.Parent switch
-            {
-                ExpressionStatementSyntax => true,
-                ForStatementSyntax forStatement => forStatement.Initializers.Contains(call) || forStatement.Incrementors.Contains(call),
-                ArrowExpressionClauseSyntax arrow => semanticModel.GetDeclaredSymbol(arrow.Parent) is IMethodSymbol method && ReturnsNothing(method),
-                AnonymousFunctionExpressionSyntax function => semanticModel.GetSymbolInfo(function).Symbol is IMethodSymbol method && ReturnsNothing(method),
-                _ => false,
-            };
+            ExpressionStatementSyntax => true,
+            ForStatementSyntax forStatement => forStatement.Initializers.Contains(call) || forStatement.Incrementors.Contains(call),
+            ArrowExpressionClauseSyntax arrow => semanticModel.GetDeclaredSymbol(arrow.Parent) is IMethodSymbol method && ReturnsNothing(method),
+            AnonymousFunctionExpressionSyntax function => semanticModel.GetSymbolInfo(function).Symbol is IMethodSymbol method && ReturnsNothing(method),
+            _ => false,
+        };
 
-            // An async method returning a plain Task or ValueTask discards its expression body too
-            static bool ReturnsNothing(IMethodSymbol method)
-                => method.ReturnsVoid || method.IsAsync && method.ReturnType is INamedTypeSymbol { IsGenericType: false };
+        // An async method returning a plain Task or ValueTask discards its expression body too
+        static bool ReturnsNothing(IMethodSymbol method)
+            => method.ReturnsVoid || method.IsAsync && method.ReturnType is INamedTypeSymbol { IsGenericType: false };
+    }
+
+    /// <summary>
+    /// Migrates the blocking <c>GetData</c> of a resource to <c>ReadBack</c> and <c>Wait</c>: <c>t.GetData&lt;T&gt;(cl, 1)</c> →
+    /// <c>t.ReadBack&lt;T&gt;(cl, 1).Wait()</c>, and <c>t.GetData(cl, data, 1)</c> → <c>t.ReadBack&lt;T&gt;(cl, 1).Wait(data)</c>. The type
+    /// argument is written, also where the call inferred it. The other arguments stay as written, named ones too, and a
+    /// <c>doNotWait: false</c> goes. A call that reads into a destination stays, for the compile error, when its result is used
+    /// or its <c>doNotWait</c> is another value. So do the overloads that take a staging resource, and method groups.
+    /// </summary>
+    /// <param name="declaringType">The full metadata name of the resource type, e.g. <c>"Stride.Graphics.Texture"</c>.</param>
+    /// <param name="withRange">
+    /// Whether <c>ReadBack</c> takes the offset and the count of the elements it reads, as the one of a Buffer, whose <c>GetData</c>
+    /// read as many elements as the destination holds: the destination gives the count,
+    /// <c>b.ReadBack&lt;T&gt;(cl, 0, data.Length).Wait(data)</c>, and a <c>ref</c> one in a statement is one element,
+    /// <c>x = b.ReadBack&lt;T&gt;(cl, 0, 1).Wait()[0];</c>. A destination that is not a name or a member access stays, for the
+    /// compile error, as the count would evaluate it a second time.
+    /// </param>
+    public static SymbolRewrite GetDataToReadBack(string declaringType, bool withRange = false)
+    {
+        ArgumentNullException.ThrowIfNull(declaringType);
+        return new SymbolRewrite(
+            compilation => ResolveMembers(compilation, declaringType, "GetData").Where(IsBlockingRead),
+            (editor, referenceNode, symbol) =>
+            {
+                var semanticModel = editor.SemanticModel;
+                if (CallOf(semanticModel, referenceNode) is not { } operation)
+                    return;
+
+                var method = operation.TargetMethod;
+                var elementType = method.IsGenericMethod ? method.TypeArguments[0] : method.ContainingType.TypeArguments.FirstOrDefault();
+                if (elementType is null)
+                    return;
+                var invocation = (InvocationExpressionSyntax)operation.Syntax;
+                var arguments = invocation.ArgumentList.Arguments;
+                var destination = ArgumentIndex(operation, "toData");
+                var doNotWait = ArgumentIndex(operation, "doNotWait");
+                if (doNotWait >= 0 && !arguments[doNotWait].Expression.IsKind(SyntaxKind.FalseLiteralExpression))
+                    return;
+
+                var readBack = SyntaxFactory.GenericName(SyntaxFactory.Identifier("ReadBack"), SyntaxFactory.TypeArgumentList(
+                    SyntaxFactory.SingletonSeparatedList(SyntaxFactory.ParseTypeName(elementType.ToMinimalDisplayString(semanticModel, invocation.SpanStart)))));
+                if (destination < 0)
+                {
+                    editor.ReplaceNode(invocation, (current, _) =>
+                    {
+                        var call = (InvocationExpressionSyntax)current;
+                        return Wait(CallWithName(call, readBack, call.ArgumentList));
+                    });
+                    return;
+                }
+
+                // Texture.GetData returned whether it read the data
+                if (!IsValueDiscarded(semanticModel, OutermostAccess(invocation)))
+                    return;
+                int[] removed = doNotWait < 0 ? [destination] : [destination, doNotWait];
+                if (arguments[destination].RefKindKeyword.IsKind(SyntaxKind.RefKeyword))
+                {
+                    // x = b?.ReadBack... would not compile
+                    if (!withRange || invocation.Parent is not ExpressionStatementSyntax || invocation.Expression is MemberBindingExpressionSyntax)
+                        return;
+                    editor.ReplaceNode(invocation, (current, _) =>
+                    {
+                        var call = (InvocationExpressionSyntax)current;
+                        var target = call.ArgumentList.Arguments[destination].Expression;
+                        var read = Wait(CallWithName(call, readBack, AddArguments(RemoveArguments(call.ArgumentList, removed), NumberLiteral(0), NumberLiteral(1))));
+                        var element = SyntaxFactory.ElementAccessExpression(read.WithoutTrivia(),
+                            SyntaxFactory.BracketedArgumentList(SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(NumberLiteral(0)))));
+                        return SyntaxFactory.AssignmentExpression(SyntaxKind.SimpleAssignmentExpression, target.WithoutTrivia(),
+                                SyntaxFactory.Token(SyntaxKind.EqualsToken).WithLeadingTrivia(SyntaxFactory.Space).WithTrailingTrivia(SyntaxFactory.Space), element)
+                            .WithTriviaFrom(call);
+                    });
+                    return;
+                }
+
+                // The count names the destination a second time
+                if (withRange && !IsNameOrMemberAccess(arguments[destination].Expression))
+                    return;
+                editor.ReplaceNode(invocation, (current, _) =>
+                {
+                    var call = (InvocationExpressionSyntax)current;
+                    var data = call.ArgumentList.Arguments[destination].Expression.WithoutTrivia();
+                    var readBackArguments = RemoveArguments(call.ArgumentList, removed);
+                    if (withRange)
+                        readBackArguments = AddArguments(readBackArguments, NumberLiteral(0), Access(data, SyntaxFactory.IdentifierName("Length")));
+                    return Wait(CallWithName(call, readBack, readBackArguments), data);
+                });
+            }) { Description = $"Read back with `ReadBack` and `Wait` instead of `{TypeName(declaringType)}.GetData`" };
+
+        static bool IsNameOrMemberAccess(ExpressionSyntax expression) => expression switch
+        {
+            IdentifierNameSyntax => true,
+            MemberAccessExpressionSyntax access when access.IsKind(SyntaxKind.SimpleMemberAccessExpression)
+                => access.Expression is ThisExpressionSyntax or BaseExpressionSyntax || IsNameOrMemberAccess(access.Expression),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Migrates the blocking image reads of a texture to <c>ReadBackImage</c> and <c>Wait</c>: <c>t.GetDataAsImage(cl)</c> →
+    /// <c>t.ReadBackImage(cl).Wait()</c>, and the statement <c>t.Save(cl, stream, fileType);</c> →
+    /// <c>using (var image = t.ReadBackImage(cl).Wait()) image.Save(stream, fileType);</c>, which disposes the image as
+    /// <c>Save</c> did. A <c>Save</c> that is not a statement stays, for the compile error. So do the overloads that take a
+    /// staging texture, and method groups.
+    /// </summary>
+    /// <param name="declaringType">The full metadata name of the texture type, e.g. <c>"Stride.Graphics.Texture"</c>.</param>
+    public static SymbolRewrite ImageReadsToReadBackImage(string declaringType)
+    {
+        ArgumentNullException.ThrowIfNull(declaringType);
+        return new SymbolRewrite(
+            compilation => ResolveMembers(compilation, declaringType, "GetDataAsImage").Concat(ResolveMembers(compilation, declaringType, "Save")).Where(IsBlockingRead),
+            (editor, referenceNode, symbol) =>
+            {
+                var semanticModel = editor.SemanticModel;
+                if (CallOf(semanticModel, referenceNode) is not { } operation)
+                    return;
+                var invocation = (InvocationExpressionSyntax)operation.Syntax;
+                var commandList = ArgumentIndex(operation, "commandList");
+                if (commandList < 0)
+                    return;
+
+                var readBackImage = SyntaxFactory.IdentifierName("ReadBackImage");
+                if (operation.TargetMethod.Name == "GetDataAsImage")
+                {
+                    editor.ReplaceNode(invocation, (current, _) =>
+                    {
+                        var call = (InvocationExpressionSyntax)current;
+                        return Wait(CallWithName(call, readBackImage, call.ArgumentList));
+                    });
+                    return;
+                }
+
+                // The arguments of Image.Save, in its order: their names differ
+                if (invocation.Parent is not ExpressionStatementSyntax statement || invocation.Expression is MemberBindingExpressionSyntax)
+                    return;
+                var saveArguments = operation.Arguments
+                    .Where(x => x.ArgumentKind == ArgumentKind.Explicit && x.Parameter?.Name != "commandList")
+                    .OrderBy(x => x.Parameter?.Ordinal)
+                    .Select(x => invocation.ArgumentList.Arguments.IndexOf((ArgumentSyntax)x.Syntax))
+                    .ToList();
+                var name = UniqueName(semanticModel, statement.SpanStart, "image");
+                editor.ReplaceNode(statement, (current, _) =>
+                {
+                    var currentStatement = (ExpressionStatementSyntax)current;
+                    var call = (InvocationExpressionSyntax)currentStatement.Expression;
+                    var image = Wait(CallWithName(call, readBackImage, SyntaxFactory.ArgumentList(SyntaxFactory.SingletonSeparatedList(call.ArgumentList.Arguments[commandList].WithoutTrivia()))));
+                    var save = SyntaxFactory.InvocationExpression(
+                        Access(SyntaxFactory.IdentifierName(name), SyntaxFactory.IdentifierName("Save")),
+                        AddArguments(SyntaxFactory.ArgumentList(), saveArguments.Select(i => call.ArgumentList.Arguments[i].Expression.WithoutTrivia()).ToArray()));
+                    var declaration = SyntaxFactory.VariableDeclaration(
+                        SyntaxFactory.IdentifierName("var").WithTrailingTrivia(SyntaxFactory.Space),
+                        SyntaxFactory.SingletonSeparatedList(SyntaxFactory.VariableDeclarator(SyntaxFactory.Identifier(name).WithTrailingTrivia(SyntaxFactory.Space))
+                            .WithInitializer(SyntaxFactory.EqualsValueClause(SyntaxFactory.Token(SyntaxKind.EqualsToken).WithTrailingTrivia(SyntaxFactory.Space), image.WithoutTrivia()))));
+                    return SyntaxFactory.UsingStatement(declaration, null, SyntaxFactory.ExpressionStatement(save, currentStatement.SemicolonToken))
+                        .WithUsingKeyword(SyntaxFactory.Token(SyntaxKind.UsingKeyword).WithTrailingTrivia(SyntaxFactory.Space))
+                        .WithCloseParenToken(SyntaxFactory.Token(SyntaxKind.CloseParenToken).WithTrailingTrivia(SyntaxFactory.Space))
+                        .WithLeadingTrivia(currentStatement.GetLeadingTrivia());
+                });
+            }) { Description = $"Read back with `ReadBackImage` and `Wait` instead of `{TypeName(declaringType)}.GetDataAsImage` and `{TypeName(declaringType)}.Save`" };
+
+        // A name no symbol has where the statement is
+        static string UniqueName(SemanticModel semanticModel, int position, string name)
+        {
+            var candidate = name;
+            for (var i = 1; !semanticModel.LookupSymbols(position, name: candidate).IsEmpty; i++)
+                candidate = name + i;
+            return candidate;
         }
+    }
+
+    // A blocking read: not one of the overloads that read through a staging resource of the caller
+    private static bool IsBlockingRead(ISymbol member)
+        => member is IMethodSymbol method && !method.Parameters.Any(x => x.Name.StartsWith("staging", StringComparison.Ordinal));
+
+    // The call of the referenced method through its name: x.M(...), x?.M(...) or M(...)
+    private static IInvocationOperation CallOf(SemanticModel semanticModel, SyntaxNode referenceNode)
+    {
+        if (referenceNode is not SimpleNameSyntax name)
+            return null;
+        ExpressionSyntax callee = name.Parent switch
+        {
+            MemberAccessExpressionSyntax access when access.Name == name => access,
+            MemberBindingExpressionSyntax binding when binding.Name == name => binding,
+            _ => name,
+        };
+        return callee.Parent is InvocationExpressionSyntax invocation && invocation.Expression == callee
+            ? semanticModel.GetOperation(invocation) as IInvocationOperation
+            : null;
+    }
+
+    // The index of the argument written for a parameter, or -1
+    private static int ArgumentIndex(IInvocationOperation operation, string parameterName)
+    {
+        var argument = operation.Arguments.FirstOrDefault(x => x.ArgumentKind == ArgumentKind.Explicit && x.Parameter?.Name == parameterName);
+        return argument?.Syntax is ArgumentSyntax syntax ? ((InvocationExpressionSyntax)operation.Syntax).ArgumentList.Arguments.IndexOf(syntax) : -1;
+    }
+
+    // The call of another method on the same receiver: x.M(a) → x.N(b), x?.M(a) → x?.N(b), M(a) → N(b)
+    private static InvocationExpressionSyntax CallWithName(InvocationExpressionSyntax call, SimpleNameSyntax name, ArgumentListSyntax arguments)
+    {
+        ExpressionSyntax callee = call.Expression switch
+        {
+            MemberAccessExpressionSyntax access => access.WithName(name.WithTriviaFrom(access.Name)),
+            MemberBindingExpressionSyntax binding => binding.WithName(name.WithTriviaFrom(binding.Name)),
+            _ => name.WithTriviaFrom(call.Expression),
+        };
+        return call.WithExpression(callee).WithArgumentList(arguments);
+    }
+
+    // pending.Wait() or pending.Wait(destination), with the trailing trivia of the pending call
+    private static InvocationExpressionSyntax Wait(InvocationExpressionSyntax pending, ExpressionSyntax destination = null)
+    {
+        var arguments = destination is null ? SyntaxFactory.ArgumentList() : SyntaxFactory.ArgumentList(SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(destination)));
+        return SyntaxFactory.InvocationExpression(Access(pending.WithoutTrailingTrivia(), SyntaxFactory.IdentifierName("Wait")), arguments)
+            .WithTrailingTrivia(pending.GetTrailingTrivia());
+    }
+
+    private static ArgumentListSyntax RemoveArguments(ArgumentListSyntax list, int[] indices)
+    {
+        var arguments = list.Arguments;
+        foreach (var index in indices.OrderDescending())
+            arguments = arguments.RemoveAt(index);
+        return list.WithArguments(arguments);
+    }
+
+    private static ArgumentListSyntax AddArguments(ArgumentListSyntax list, params ExpressionSyntax[] expressions)
+    {
+        var items = list.Arguments.GetWithSeparators();
+        foreach (var expression in expressions)
+        {
+            if (items.Count > 0)
+                items = items.Add(SyntaxFactory.Token(SyntaxKind.CommaToken).WithTrailingTrivia(SyntaxFactory.Space));
+            items = items.Add(SyntaxFactory.Argument(expression));
+        }
+        return list.WithArguments(SyntaxFactory.SeparatedList<ArgumentSyntax>(items));
+    }
+
+    private static LiteralExpressionSyntax NumberLiteral(int value)
+        => SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(value));
+
+    // The call itself, or the conditional access it ends (x?.M(a))
+    private static ExpressionSyntax OutermostAccess(ExpressionSyntax call)
+    {
+        while (call.Parent is ConditionalAccessExpressionSyntax conditional && conditional.WhenNotNull == call)
+            call = conditional;
+        return call;
     }
 
     /// <summary>
@@ -543,8 +1113,49 @@ public static partial class CodeUpgrades
     /// </summary>
     private static IEnumerable<NameColonSyntax> GetArgumentNameColons(SyntaxNode referenceNode)
     {
-        // Climb the name wrappers (qualification, member access) so target ends up the direct child of
-        // the argument-bearing construct.
+        if (GetArgumentList(referenceNode) is { } argumentList)
+        {
+            foreach (var argument in argumentList.Arguments)
+            {
+                if (argument.NameColon is not null)
+                    yield return argument.NameColon;
+            }
+        }
+        else if (ClimbNameWrappers(referenceNode) is var target && target.Parent is AttributeSyntax attribute && attribute.Name == target && attribute.ArgumentList is not null)
+        {
+            foreach (var argument in attribute.ArgumentList.Arguments)
+            {
+                if (argument.NameColon is not null)
+                    yield return argument.NameColon;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finds the argument list the referenced member is called or constructed with: an invocation, an object creation, a
+    /// <c>this</c>/<c>base</c> initializer or a primary constructor base. Other reference forms (attributes, method groups,
+    /// <c>nameof</c>, cref) give <see langword="null"/>.
+    /// </summary>
+    private static ArgumentListSyntax GetArgumentList(SyntaxNode referenceNode)
+    {
+        var target = ClimbNameWrappers(referenceNode);
+        return target switch
+        {
+            // Implicit object creation (`new(...)`) and this(...)/base(...) initializers: the reference
+            // location is the construct itself.
+            BaseObjectCreationExpressionSyntax creation => creation.ArgumentList,
+            ConstructorInitializerSyntax initializer => initializer.ArgumentList,
+            _ when target.Parent is InvocationExpressionSyntax invocation && invocation.Expression == target => invocation.ArgumentList,
+            _ when target.Parent is ObjectCreationExpressionSyntax objectCreation && objectCreation.Type == target => objectCreation.ArgumentList,
+            _ when target.Parent is PrimaryConstructorBaseTypeSyntax primaryBase && primaryBase.Type == target => primaryBase.ArgumentList,
+            _ => null,
+        };
+    }
+
+    // Climbs the name wrappers (qualification, member access), so that the result is the direct child of the
+    // argument-bearing construct
+    private static SyntaxNode ClimbNameWrappers(SyntaxNode referenceNode)
+    {
         var target = referenceNode;
         while (true)
         {
@@ -559,34 +1170,7 @@ public static partial class CodeUpgrades
             else
                 break;
         }
-
-        var argumentList = target switch
-        {
-            // Implicit object creation (`new(...)`) and this(...)/base(...) initializers: the reference
-            // location is the construct itself.
-            BaseObjectCreationExpressionSyntax creation => creation.ArgumentList,
-            ConstructorInitializerSyntax initializer => initializer.ArgumentList,
-            _ when target.Parent is InvocationExpressionSyntax invocation && invocation.Expression == target => invocation.ArgumentList,
-            _ when target.Parent is ObjectCreationExpressionSyntax objectCreation && objectCreation.Type == target => objectCreation.ArgumentList,
-            _ when target.Parent is PrimaryConstructorBaseTypeSyntax primaryBase && primaryBase.Type == target => primaryBase.ArgumentList,
-            _ => null,
-        };
-        if (argumentList is not null)
-        {
-            foreach (var argument in argumentList.Arguments)
-            {
-                if (argument.NameColon is not null)
-                    yield return argument.NameColon;
-            }
-        }
-        else if (target.Parent is AttributeSyntax attribute && attribute.Name == target && attribute.ArgumentList is not null)
-        {
-            foreach (var argument in attribute.ArgumentList.Arguments)
-            {
-                if (argument.NameColon is not null)
-                    yield return argument.NameColon;
-            }
-        }
+        return target;
     }
 
     /// <summary>
@@ -655,11 +1239,58 @@ public static partial class CodeUpgrades
     private static MemberAccessExpressionSyntax Access(ExpressionSyntax receiver, SimpleNameSyntax member)
         => SyntaxFactory.MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, receiver, member);
 
+    /// <summary>
+    /// Adds <c>using namespace;</c> where every configuration of the file gets it: after the last using that is in no
+    /// <c>#if</c> block, else after the block of the usings, or in it when it also holds the code; in a file without usings,
+    /// between its header and its code.
+    /// </summary>
     private static CompilationUnitSyntax AddUsing(CompilationUnitSyntax unit, string @namespace)
     {
-        if (unit.Usings.Any(x => x.Name?.ToString() == @namespace))
+        if (unit.Usings.Any(x => x.Alias is null && x.StaticKeyword.IsKind(SyntaxKind.None) && x.Name?.ToString() == @namespace))
             return unit;
-        var directive = SyntaxFactory.UsingDirective(SyntaxFactory.ParseName(@namespace)).NormalizeWhitespace().WithTrailingTrivia(EndOfLineOf(unit));
+        var endOfLine = EndOfLineOf(unit);
+        var directive = SyntaxFactory.UsingDirective(SyntaxFactory.ParseName(@namespace)).NormalizeWhitespace().WithTrailingTrivia(endOfLine);
+
+        // The last using outside any #if block
+        var last = -1;
+        var depth = 0;
+        for (int i = 0; i < unit.Usings.Count; i++)
+        {
+            foreach (var trivia in unit.Usings[i].GetLeadingTrivia())
+                depth += trivia.IsKind(SyntaxKind.IfDirectiveTrivia) ? 1 : trivia.IsKind(SyntaxKind.EndIfDirectiveTrivia) ? -1 : 0;
+            if (depth == 0)
+                last = i;
+        }
+        if (last >= 0)
+            return unit.WithUsings(unit.Usings.Insert(last + 1, directive));
+        if (unit.Externs.Count > 0)
+            return unit.AddUsings(directive);
+
+        // What comes before the code belongs to the token that follows: the #endif of the usings, or the header of the file
+        var next = unit.Usings.Count > 0 ? unit.Usings[^1].GetLastToken().GetNextToken(includeZeroWidth: true) : unit.GetFirstToken(includeZeroWidth: true);
+        var leading = next.LeadingTrivia;
+        var split = 0;
+        if (unit.Usings.Count > 0)
+        {
+            // Up to the #endif that closes the block
+            for (int i = 0; i < leading.Count && depth > 0; i++)
+            {
+                depth += leading[i].IsKind(SyntaxKind.IfDirectiveTrivia) ? 1 : leading[i].IsKind(SyntaxKind.EndIfDirectiveTrivia) ? -1 : 0;
+                split = i + 1;
+            }
+            // The block closes after the code: the using goes in it, after the others
+            if (depth > 0)
+                split = 0;
+        }
+        else
+        {
+            // The header: the comments that are not the documentation of the first declaration
+            while (split < leading.Count && !leading[split].IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia) && !leading[split].IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia))
+                split++;
+        }
+        directive = directive.WithLeadingTrivia(leading.Take(split));
+        var rest = leading.Skip(split);
+        unit = unit.ReplaceToken(next, next.WithLeadingTrivia(unit.Usings.Count > 0 ? rest : rest.Prepend(endOfLine)));
         return unit.AddUsings(directive);
     }
 
@@ -1035,6 +1666,8 @@ public static partial class CodeUpgrades
         }
     }
 
-    // The name of a type in a step's title: Stride.Graphics.CommandList -> CommandList
-    private static string TypeName(string metadataName) => metadataName[(metadataName.LastIndexOf('.') + 1)..];
+    // The name of a type in a step's title: Stride.Graphics.CommandList -> CommandList, Stride.Graphics.Buffer+Vertex -> Buffer.Vertex,
+    // Stride.Graphics.Buffer`1 -> Buffer
+    private static string TypeName(string metadataName)
+        => string.Join(".", metadataName[(metadataName.LastIndexOf('.') + 1)..].Split('+').Select(x => x.IndexOf('`') is var arity and >= 0 ? x[..arity] : x));
 }

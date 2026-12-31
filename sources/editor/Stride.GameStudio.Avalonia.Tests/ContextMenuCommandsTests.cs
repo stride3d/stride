@@ -74,7 +74,7 @@ public sealed class ContextMenuCommandsTests
                 Assert.Equal(
                 [
                     SessionCommands.NewFolderId,
-                    SessionCommands.AddDependencyId, SessionCommands.SetCurrentProjectId, SessionCommands.PackagePropertiesId,
+                    SessionCommands.AddDependencyId, SessionCommands.AddAssetPackId, SessionCommands.SetCurrentProjectId, SessionCommands.PackagePropertiesId,
                     SessionCommands.NewProjectId, SessionCommands.AddExistingProjectId, SessionCommands.OpenInIdeId,
                     GameStudioCommands.CutId, GameStudioCommands.CopyId, GameStudioCommands.PasteId, GameStudioCommands.DeleteId, GameStudioCommands.RenameId,
                     SessionCommands.AddAssetId, SessionCommands.ShowInExplorerId,

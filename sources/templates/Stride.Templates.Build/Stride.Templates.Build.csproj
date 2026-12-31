@@ -1,0 +1,59 @@
+<!-- TreatAsLocalProperty="StrideSkipAutoPack": as the template packages, this package packs on build, unless the build is
+     given StrideSkipAutoPack=true (as the CI test lanes are). -->
+<Project Sdk="Microsoft.Build.NoTargets" TreatAsLocalProperty="StrideSkipAutoPack">
+  <PropertyGroup>
+    <PackageId>Stride.Templates.Build</PackageId>
+    <Title>Stride Template Package Build</Title>
+    <Description>Makes a package of Stride templates with dotnet pack: the Stride template generator and the build targets that turn samples into dotnet new templates for Game Studio and the stride CLI.</Description>
+    <PackageTags>stride;templates;msbuild;gamedev</PackageTags>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <!-- Common.targets then leaves out what only a template package has -->
+    <StrideTemplatesAuthoringPackage>true</StrideTemplatesAuthoringPackage>
+
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- NU5100: the generator's assemblies are a tool, not references. NU5128: no lib/ assemblies. -->
+    <NoWarn>$(NoWarn);NU5100;NU5128</NoWarn>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+  <Import Project="..\Stride.Templates.Common.targets" />
+
+  <ItemGroup>
+    <None Include="build\Stride.Templates.Build.props;build\Stride.Templates.Build.targets;build\Stride.Templates.Build.PackageIdentity.targets" Pack="true" PackagePath="build/" />
+    <None Include="README.md" Pack="true" PackagePath="" />
+    <!-- The platform projects a game template gets when its sample has none of its own -->
+    <None Include="$(StrideRoot)samples\NewGame\NewGame\MyTemplate.Windows\**\*" Exclude="$(StrideRoot)samples\NewGame\NewGame\MyTemplate.Windows\bin\**;$(StrideRoot)samples\NewGame\NewGame\MyTemplate.Windows\obj\**" Pack="true" PackagePath="platforms/MyTemplate.Windows/" Visible="false" />
+    <None Include="$(StrideRoot)samples\NewGame\NewGame\MyTemplate.Linux\**\*" Exclude="$(StrideRoot)samples\NewGame\NewGame\MyTemplate.Linux\bin\**;$(StrideRoot)samples\NewGame\NewGame\MyTemplate.Linux\obj\**" Pack="true" PackagePath="platforms/MyTemplate.Linux/" Visible="false" />
+    <None Include="$(StrideRoot)samples\NewGame\NewGame\MyTemplate.macOS\**\*" Exclude="$(StrideRoot)samples\NewGame\NewGame\MyTemplate.macOS\bin\**;$(StrideRoot)samples\NewGame\NewGame\MyTemplate.macOS\obj\**" Pack="true" PackagePath="platforms/MyTemplate.macOS/" Visible="false" />
+    <None Include="$(StrideRoot)samples\NewGame\NewGame\MyTemplate.iOS\**\*" Exclude="$(StrideRoot)samples\NewGame\NewGame\MyTemplate.iOS\bin\**;$(StrideRoot)samples\NewGame\NewGame\MyTemplate.iOS\obj\**" Pack="true" PackagePath="platforms/MyTemplate.iOS/" Visible="false" />
+    <None Include="$(StrideRoot)samples\NewGame\NewGame\MyTemplate.Android\**\*" Exclude="$(StrideRoot)samples\NewGame\NewGame\MyTemplate.Android\bin\**;$(StrideRoot)samples\NewGame\NewGame\MyTemplate.Android\obj\**" Pack="true" PackagePath="platforms/MyTemplate.Android/" Visible="false" />
+    <UpToDateCheckInput Include="build\*;README.md" />
+  </ItemGroup>
+
+  <!-- The generator's build output (built first: Common.targets references its project) and the version file, added
+       before the pack reads its files. -->
+  <PropertyGroup>
+    <BeforePack>$(BeforePack);StrideAddTemplateBuildFiles</BeforePack>
+  </PropertyGroup>
+  <Target Name="StrideAddTemplateBuildFiles" DependsOnTargets="$(StrideGenerateTemplateContentDependsOn);StrideTemplatesAppendWorktreeVersion">
+    <PropertyGroup>
+      <_StrideTemplateGeneratorDir>$([System.IO.Path]::GetDirectoryName('$(StrideTemplatesDll)'))</_StrideTemplateGeneratorDir>
+      <_StrideTemplatesBuildVersionProps>$(IntermediateOutputPath)Stride.Templates.Build.Version.props</_StrideTemplatesBuildVersionProps>
+    </PropertyGroup>
+    <ItemGroup>
+      <_StrideTemplateGeneratorFile Include="$(_StrideTemplateGeneratorDir)/**/*"
+                                    Exclude="$(_StrideTemplateGeneratorDir)/**/*.pdb;$(_StrideTemplateGeneratorDir)/**/*.xml;$(_StrideTemplateGeneratorDir)/Stride.TemplateGenerator;$(_StrideTemplateGeneratorDir)/Stride.TemplateGenerator.exe" />
+      <None Include="@(_StrideTemplateGeneratorFile)" Pack="true" PackagePath="tools/net10.0/" />
+    </ItemGroup>
+    <!-- The engine version, as the template packages stamp it: PackageVersion has the +g<sha> build metadata on
+         release builds, which a Stride.Core reference doesn't write -->
+    <WriteLinesToFile File="$(_StrideTemplatesBuildVersionProps)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="&lt;Project&gt;;&lt;PropertyGroup&gt;;&lt;StrideTemplatesBuildVersion&gt;$(StrideTemplatesEngineVersion)&lt;/StrideTemplatesBuildVersion&gt;;&lt;/PropertyGroup&gt;;&lt;/Project&gt;" />
+    <ItemGroup>
+      <None Include="$(_StrideTemplatesBuildVersionProps)" Pack="true" PackagePath="build/" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(StrideTemplatesDll)')" Text="The template generator was not built: $(StrideTemplatesDll)" />
+  </Target>
+</Project>

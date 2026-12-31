@@ -9,6 +9,7 @@ using Stride.Core.Threading;
 using Stride.Graphics;
 using Stride.Rendering;
 using Buffer = Stride.Graphics.Buffer;
+using System.Numerics;
 
 namespace Stride.Engine.Processors
 {
@@ -28,6 +29,8 @@ namespace Stride.Engine.Processors
             public ModelComponent ModelComponent;
             public RenderModel RenderModel;
             public RenderInstancing RenderInstancing = new RenderInstancing();
+            // The instancing whose version RenderInstancing holds
+            internal IInstancing Instancing;
         }
 
         public InstancingProcessor()
@@ -103,14 +106,23 @@ namespace Stride.Engine.Processors
                 foreach (var (instancingComponent, instancingData) in CollectionsMarshal.AsSpan(Processor.instancingList)[start..endExclusive])
                 {
                     Processor.UpdateInstancing(instancingComponent, instancingData);
-                    TransferData(Context, instancingComponent, instancingData.RenderInstancing);
+                    TransferData(Context, instancingComponent, instancingData);
                 }
             }
         }
 
-        private static void TransferData(RenderContext context, InstancingComponent instancingComponent, RenderInstancing renderInstancing)
+        private static void TransferData(RenderContext context, InstancingComponent instancingComponent, InstancingData instancingData)
         {
+            var renderInstancing = instancingData.RenderInstancing;
             var instancing = instancingComponent.Type;
+
+            // The versions of two instancings do not compare, so one that replaced another is uploaded
+            if (instancingData.Instancing != instancing)
+            {
+                instancingData.Instancing = instancing;
+                renderInstancing.UploadedVersion = -1;
+            }
+
             // Get final instance count
             var instanceCount = instancingComponent.Enabled ? instancing.InstanceCount : 0;
             renderInstancing.InstanceCount = instanceCount;
@@ -123,6 +135,7 @@ namespace Stride.Engine.Processors
                     renderInstancing.BuffersManagedByUser = false;
                     renderInstancing.WorldMatrices = instancingUserArray.WorldMatrices;
                     renderInstancing.WorldInverseMatrices = instancingUserArray.WorldInverseMatrices;
+                    renderInstancing.Version = instancingUserArray.Version;
 
                     if (renderInstancing.InstanceWorldBuffer == null || renderInstancing.InstanceWorldBuffer.ElementCount < instanceCount)
                     {
@@ -131,6 +144,7 @@ namespace Stride.Engine.Processors
 
                         renderInstancing.InstanceWorldBuffer = CreateMatrixBuffer(context.GraphicsDevice, instanceCount);
                         renderInstancing.InstanceWorldInverseBuffer = CreateMatrixBuffer(context.GraphicsDevice, instanceCount);
+                        renderInstancing.UploadedVersion = -1;
                     }
 
                 }
@@ -143,9 +157,9 @@ namespace Stride.Engine.Processors
             }
         }
 
-        private static Buffer<Matrix> CreateMatrixBuffer(GraphicsDevice graphicsDevice, int elementCount)
+        private static Buffer<Matrix4x4> CreateMatrixBuffer(GraphicsDevice graphicsDevice, int elementCount)
         {
-            return Buffer.New<Matrix>(graphicsDevice, elementCount, BufferFlags.ShaderResource | BufferFlags.StructuredBuffer, GraphicsResourceUsage.Dynamic);
+            return Buffer.New<Matrix4x4>(graphicsDevice, elementCount, BufferFlags.ShaderResource | BufferFlags.StructuredBuffer, CpuAccess.Write);
         }
 
         private void UpdateInstancing(InstancingComponent instancingComponent, InstancingData instancingData)
@@ -198,7 +212,7 @@ namespace Stride.Engine.Processors
                 var ibb = instancing.BoundingBox;
                 var mbb = new BoundingBoxExt(meshInfo.BoundingBox);
 
-                Matrix.Invert(ref instancingData.ModelComponent.Skeleton.NodeTransformations[0].LocalMatrix, out var invWorld);
+                Matrix4x4.InvertSafe(instancingData.ModelComponent.Skeleton.NodeTransformations[0].LocalMatrix, out var invWorld);
                 mbb.Transform(invWorld);
 
                 var center = ibb.Center;
@@ -228,7 +242,7 @@ namespace Stride.Engine.Processors
         {
             var ibb = new BoundingBoxExt(instancing.BoundingBox);
             ibb.Transform(instancingData.TransformComponent.WorldMatrix);
-            var center = meshInfo.BoundingBox.Center + ibb.Center - instancingData.TransformComponent.WorldMatrix.TranslationVector; // World translation was applied twice now
+            var center = meshInfo.BoundingBox.Center + ibb.Center - instancingData.TransformComponent.WorldMatrix.Translation; // World translation was applied twice now
             var extend = meshInfo.BoundingBox.Extent + ibb.Extent;
             return new BoundingBox(center - extend, center + extend);
         }

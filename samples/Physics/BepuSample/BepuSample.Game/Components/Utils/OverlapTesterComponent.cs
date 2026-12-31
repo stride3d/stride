@@ -6,6 +6,7 @@ using Stride.BepuPhysics;
 using Stride.BepuPhysics.Definitions;
 using Stride.Core.Mathematics;
 using Stride.Engine;
+using System.Numerics;
 
 namespace BepuSample.Game.Components.Utils
 {
@@ -19,7 +20,7 @@ namespace BepuSample.Game.Components.Utils
             var rot = Entity.Transform.GetWorldRot();
             var pos = Entity.Transform.GetWorldPos();
 
-            if (Entity.GetSimulation().SweepCast(new Box(0.25f, 0.25f, 0.25f), new RigidPose(pos, rot), new BodyVelocity((rot * new Vector3(0, 0, 1)), default), 10, out _))
+            if (Entity.GetSimulation().SweepCast(new Box(0.25f, 0.25f, 0.25f), new RigidPose(pos, rot), new BodyVelocity((Vector3.Transform(new Vector3(0, 0, 1), rot)), default), 10, out _))
             {
                 DebugText.Print("Sweep successful", new((int)(Game.Window.PreferredWindowedSize.X - 500 * 1.5f), 700));
             }

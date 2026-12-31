@@ -7,7 +7,9 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
+using AvaloniaEdit.Rendering;
 using Stride.Core.Presentation.Avalonia.Controls;
 using TextMateSharp.Grammars;
 
@@ -94,5 +96,37 @@ public sealed class CodeTextEditorTests
 
         Assert.NotEqual(initial, editor.HighlightingTheme);
         Assert.Equal(window.ActualThemeVariant == ThemeVariant.Dark ? ThemeName.DarkPlus : ThemeName.LightPlus, editor.HighlightingTheme);
+    }
+
+    [AvaloniaFact]
+    public async Task ALineGetsTheColorsThatArriveDuringTheLayout()
+    {
+        var (window, editor) = Show(new CodeTextEditor());
+        var view = editor.TextArea.TextView;
+        view.LineTransformers.Add(new LayoutPause());
+
+        // The layout reaches the third line before its colors are ready: they take longer for a long line
+        editor.LoadText($"\n\nvar sum = {string.Join(" + ", Enumerable.Repeat("1", 1000))};\n\n");
+        window.UpdateLayout();
+
+        int CountColors() => view.GetVisualLine(3)!.Elements.Select(x => x.TextRunProperties.ForegroundBrush).Distinct().Count();
+        for (var i = 0; i < 100 && CountColors() < 2; i++)
+        {
+            await Task.Delay(50);
+            Dispatcher.UIThread.RunJobs();
+        }
+        Assert.InRange(CountColors(), 2, int.MaxValue);
+    }
+
+    /// <summary>
+    /// Holds the layout after the third line, until the highlighting has ended on its thread.
+    /// </summary>
+    private sealed class LayoutPause : DocumentColorizingTransformer
+    {
+        protected override void ColorizeLine(DocumentLine line)
+        {
+            if (line.LineNumber == 4)
+                Thread.Sleep(500);
+        }
     }
 }

@@ -51,13 +51,17 @@ namespace Stride.Graphics
 
             HasSRgb = true;
 
-            mapFeaturesPerFormat = new FeaturesPerFormat[256];
+            mapFeaturesPerFormat = new FeaturesPerFormat[FormatMapLength];
 
             // Set back the real GraphicsProfile that is used
             RequestedProfile = device.RequestedProfile;
             CurrentProfile = GraphicsProfileHelper.FromFeatureLevel(nativeDevice.GetFeatureLevel());
 
             HasResourceRenaming = true;
+            // Only the render thread maps, through the immediate context, and the GPU can't use a mapped Buffer
+            HasBufferMapping = false;
+            ConstantBufferOffsetAlignment = device.ConstantBufferDataPlacementAlignment;
+            TextureCopyPlacementAlignment = 16;
 
             HasComputeShaders = CheckComputeShadersSupport();
             HasDoublePrecision = CheckDoubleOpsInShadersSupport();

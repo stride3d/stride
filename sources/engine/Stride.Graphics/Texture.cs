@@ -25,6 +25,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 
 using Stride.Core;
 using Stride.Core.Annotations;
@@ -44,10 +45,10 @@ namespace Stride.Graphics
     ///   <para><see cref="Texture"/> constains static methods for creating new Textures by specifying all their characteristics.</para>
     ///   <para>
     ///     Also look for the following static methods that aid in the creation of specific kinds of buffers:
-    ///     <see cref="New1D(GraphicsDevice, int, PixelFormat, TextureFlags, int, GraphicsResourceUsage)"/> (for <strong>one-dimensional Textures</strong>),
-    ///     <see cref="New2D(GraphicsDevice, int, int, PixelFormat, TextureFlags, int, GraphicsResourceUsage, TextureOptions)"/> (for <strong>two-dimensional Textures</strong>),
-    ///     <see cref="New3D(GraphicsDevice, int, int, int, PixelFormat, TextureFlags, GraphicsResourceUsage)"/> (for <strong>three-dimensional Textures</strong>), and
-    ///     <see cref="NewCube(GraphicsDevice, int, PixelFormat, TextureFlags, GraphicsResourceUsage)"/> (for <strong>six-sided two-dimensional Cube-maps</strong>).
+    ///     <see cref="New1D(GraphicsDevice, int, PixelFormat, TextureFlags, int)"/> (for <strong>one-dimensional Textures</strong>),
+    ///     <see cref="New2D(GraphicsDevice, int, int, PixelFormat, TextureFlags, int, TextureOptions)"/> (for <strong>two-dimensional Textures</strong>),
+    ///     <see cref="New3D(GraphicsDevice, int, int, int, PixelFormat, TextureFlags)"/> (for <strong>three-dimensional Textures</strong>), and
+    ///     <see cref="NewCube(GraphicsDevice, int, PixelFormat, TextureFlags)"/> (for <strong>six-sided two-dimensional Cube-maps</strong>).
     ///   </para>
     ///   <para>Consult the documentation of your graphics API for more information on each kind of Texture.</para>
     /// </remarks>
@@ -189,12 +190,6 @@ namespace Stride.Graphics
         public MultisampleCount MultisampleCount => textureDescription.MultisampleCount;
 
         /// <summary>
-        ///   Gets the intended usage of the Texture.
-        /// </summary>
-        /// <value>A value that identifies how the Texture is to be read from and written to.</value>
-        public GraphicsResourceUsage Usage => textureDescription.Usage;
-
-        /// <summary>
         ///   Gets a combination of flags indicating how the Texture can be bound to the graphics pipeline.
         /// </summary>
         public TextureFlags Flags => textureDescription.Flags;
@@ -270,13 +265,11 @@ namespace Stride.Graphics
 
         /// <summary>
         ///   Computes the initial <see cref="BarrierLayout"/> a texture should be created in
-        ///   based on its <see cref="Texture.Usage"/> and <see cref="TextureFlags"/>. Used by
+        ///   based on its <see cref="TextureFlags"/>. Used by
         ///   platform backends to seed <c>LayoutTracker</c> at resource creation.
         /// </summary>
         internal BarrierLayout GetInitialBarrierLayout()
         {
-            if (Usage == GraphicsResourceUsage.Staging)
-                return BarrierLayout.CopyDest;
             if (IsDepthStencil)
                 return BarrierLayout.DepthStencilWrite;
             if (IsRenderTarget)
@@ -314,11 +307,6 @@ namespace Stride.Graphics
             get => fullQualitySize ?? Size;
             internal set => fullQualitySize = value;
         }
-
-        /// <summary>
-        ///   Gets the width stride of the Texture in bytes (y.e. the number of bytes per row).
-        /// </summary>
-        internal int RowStride { get; private set; }
 
         /// <summary>
         ///   Gets the underlying parent Texture if this is a Texture View.
@@ -493,7 +481,6 @@ namespace Stride.Graphics
 
             textureDescription = deviceDescription;
             textureViewDescription = viewDescription;
-            RowStride = ComputeRowPitch(0);
             mipmapDescriptions = Image.CalculateMipMapDescription(deviceDescription);
             SizeInBytes = ArraySize * mipmapDescriptions?.Sum(mip => mip.MipmapSize) ?? 0;
 
@@ -898,7 +885,6 @@ namespace Stride.Graphics
         /// <returns>A string representing the debug name of the Texture.</returns>
         private static string GetDebugName(ref readonly TextureDescription textureDescription)
         {
-            var textureUsage = textureDescription.Usage;
             var arraySize = textureDescription.ArraySize;
             var textureDimension = textureDescription.Dimension;
             var multiSampleCount = textureDescription.MultisampleCount;
@@ -908,13 +894,12 @@ namespace Stride.Graphics
             var depth = textureDescription.Depth;
             var format = textureDescription.Format;
 
-            return GetDebugName(textureUsage, textureDimension, width, height, depth, arraySize, flags, format, multiSampleCount);
+            return GetDebugName(textureDimension, width, height, depth, arraySize, flags, format, multiSampleCount);
         }
 
         /// <summary>
-        ///   Generates a debug-friendly name for the Texture based on its usage, flags, etc.
+        ///   Generates a debug-friendly name for the Texture based on its flags, dimension, etc.
         /// </summary>
-        /// <param name="textureUsage">The usage of the Texture.</param>
         /// <param name="textureDimension">The dimension of the Texture.</param>
         /// <param name="width">The width of the Texture.</param>
         /// <param name="height">The height of the Texture.</param>
@@ -924,15 +909,11 @@ namespace Stride.Graphics
         /// <param name="format">The pixel format of the Texture.</param>
         /// <param name="multiSampleCount">The multi-sample count of the Texture.</param>
         /// <returns>A string representing the debug name of the Texture.</returns>
-        private static string GetDebugName(GraphicsResourceUsage textureUsage, TextureDimension textureDimension,
+        private static string GetDebugName(TextureDimension textureDimension,
                                            int width, int height = 1, int depth = 1, int arraySize = 1,
                                            TextureFlags textureFlags = TextureFlags.None, PixelFormat format = PixelFormat.None,
                                            MultisampleCount multiSampleCount = MultisampleCount.None)
         {
-            var usage = textureUsage != GraphicsResourceUsage.Default
-                ? $"{textureUsage} "
-                : string.Empty;
-
             var dimension = textureDimension switch
             {
                 TextureDimension.Texture1D when arraySize > 1 => $"1D Texture Array ({arraySize} elements)",
@@ -968,7 +949,7 @@ namespace Stride.Graphics
             else if (textureDimension is TextureDimension.Texture3D)
                 size = $"{width}x{height}x{depth}";
 
-            return $"{usage}{flags}{dimension}{msaa} ({size}, {format})";
+            return $"{flags}{dimension}{msaa} ({size}, {format})";
         }
 
         /// <summary>
@@ -1047,277 +1028,92 @@ namespace Stride.Graphics
 
         #endregion
 
-        #region GetData: Reading data from the Texture
-
-        // TODO: Some methods are marked as main-thread only. This is true for some platforms, but for all?
-
         /// <summary>
-        ///   Copies the contents of the Texture from GPU memory to CPU memory.
+        ///   Records a copy of a subresource of the Texture for the CPU to read once the GPU has run it. It never waits.
         /// </summary>
-        /// <typeparam name="TData">The type of the pixel data.</typeparam>
-        /// <param name="commandList">The <see cref="CommandList"/> where to register the command.</param>
-        /// <param name="arrayIndex">
-        ///   <para>
-        ///     The array index.
-        ///     If the Texture is not a Texture Array or a Cube-map, only a single array slice will exist with index 0, which is the default value.
-        ///   </para>
-        ///   <para>This index must be 0 for a three-dimensional Texture.</para>
-        /// </param>
-        /// <param name="mipLevel">
-        ///   The mip-level to get the data from.
-        ///   By default, the first mip-level at index 0 is selected, which is the most detailed one.
-        /// </param>
-        /// <returns>An array of <typeparamref name="TData"/> with the Texture's data.</returns>
-        /// <remarks>
-        ///   This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
-        ///   <para>
-        ///     This method creates internally a <em>staging Resource</em>, copies the data into it, and maps it to CPU memory.
-        ///     You can use one of the methods that specify an explicit staging Resource for better performance.
-        ///   </para>
-        /// </remarks>
-        public TData[] GetData<TData>(CommandList commandList, int arrayIndex = 0, int mipLevel = 0) where TData : unmanaged
-        {
-            var toData = new TData[CalculatePixelDataCount<TData>(mipLevel)];
-            GetData(commandList, toData, arrayIndex, mipLevel);
-            return toData;
-        }
-
-        /// <summary>
-        ///   Copies the contents of the Texture from GPU memory to CPU memory.
-        /// </summary>
-        /// <typeparam name="TData">The type of the pixel data.</typeparam>
-        /// <param name="commandList">The <see cref="CommandList"/> where to register the command.</param>
-        /// <param name="toData">The destination buffer to copy the Texture data into.</param>
-        /// <param name="arrayIndex">
-        ///   <para>
-        ///     The array index.
-        ///     If the Texture is not a Texture Array or a Cube-map, only a single array slice will exist with index 0, which is the default value.
-        ///   </para>
-        ///   <para>This index must be 0 for a three-dimensional Texture.</para>
-        /// </param>
-        /// <param name="mipLevel">
-        ///   The mip-level to get the data from.
-        ///   By default, the first mip-level at index 0 is selected, which is the most detailed one.
-        /// </param>
-        /// <param name="doNotWait">
-        ///   If <see langword="true"/> this method will return immediately if the resource is still being used by the GPU for writing.
-        ///   <see langword="false"/> makes this method wait until the operation is complete. The default value is <see langword="false"/> (wait).
+        /// <typeparam name="T">The type of the texel data.</typeparam>
+        /// <param name="commandList">The Command List that records the copy.</param>
+        /// <param name="arrayIndex">The array slice to read; 0 for a three-dimensional Texture.</param>
+        /// <param name="mipLevel">The mip-level to read; 0, the default, is the most detailed one.</param>
+        /// <param name="plane">
+        ///   The plane of a depth-stencil Texture with a stencil (see <see cref="TexturePlane"/>); <see langword="null"/> for any
+        ///   other format.
         /// </param>
         /// <returns>
-        ///   <see langword="true"/> if data was correctly retrieved;
-        ///   <see langword="false"/> if <paramref name="doNotWait"/> flag was <see langword="true"/> and the resource is still being used by the GPU for writing.
+        ///   The texels on their way, row after row without padding. Read them in a later frame with
+        ///   <see cref="PendingReadback{T}.TryGetData"/>, or block until the GPU has run the copy with
+        ///   <see cref="PendingReadback{T}.Wait()"/>.
         /// </returns>
         /// <remarks>
-        ///   This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
-        ///   <para>
-        ///     This method creates internally a <em>staging Resource</em>, copies the data into it, and maps it to CPU memory.
-        ///     You can use one of the methods that specify an explicit staging Resource for better performance.
-        ///   </para>
+        ///   The copy goes into a read-back Buffer of the pool of the device. To read the same Texture each frame, use a
+        ///   <see cref="TextureReadback"/>.
         /// </remarks>
-        public bool GetData<TData>(CommandList commandList, TData[] toData, int arrayIndex = 0, int mipLevel = 0, bool doNotWait = false) where TData : unmanaged
+        /// <exception cref="ArgumentException">
+        ///   <paramref name="plane"/> is missing for a depth-stencil Texture with a stencil, or names a plane the format doesn't have.
+        /// </exception>
+        /// <exception cref="NotSupportedException">The Texture is multi-sampled.</exception>
+        public unsafe PendingReadback<T> ReadBack<T>(CommandList commandList, int arrayIndex = 0, int mipLevel = 0, TexturePlane? plane = null) where T : unmanaged
         {
-            if (Usage == GraphicsResourceUsage.Staging)
+            ArgumentNullException.ThrowIfNull(commandList);
+            var root = RootTexture;
+            var subresource = GetSubResourceIndex(arrayIndex, mipLevel);
+            // Throws ArgumentException for a plane that doesn't fit the format, NotSupportedException for a multi-sampled Texture
+            var footprint = root.GetCopyableFootprint(subresource, plane: plane);
+
+            var pool = GraphicsDevice.Readbacks;
+            var slot = pool.Acquire(footprint.Size, commandList);
+            try
             {
-                // Get the data directly if this is a staging Resource
-                return GetData(commandList, stagingTexture: this, toData, arrayIndex, mipLevel, doNotWait);
+                footprint = commandList.CopyTextureToBuffer(root, subresource, slot.Buffer, bufferOffset: 0, plane: plane);
             }
-            else
+            catch
             {
-                // Inefficient way to use the Copy method using a dynamic staging Texture
-                using var throughStaging = ToStaging();
-                return GetData(commandList, throughStaging, toData, arrayIndex, mipLevel, doNotWait);
+                pool.Abandon(slot);
+                throw;
             }
+            var length = checked((int) ((footprint.TightSize + sizeof(T) - 1) / sizeof(T)));
+            return new PendingReadback<T>(pool, slot.Index, pool.Recorded(slot, footprint, IsFlipped()), length);
         }
 
         /// <summary>
-        ///   Copies the contents of the Texture from GPU memory to CPU memory using a specific staging Resource.
+        ///   Records copies of every subresource of the whole Texture (the parent of a View) for the CPU to read as an
+        ///   <see cref="Image"/> once the GPU has run them. It never waits.
         /// </summary>
-        /// <typeparam name="TData">The type of the pixel data.</typeparam>
-        /// <param name="commandList">The <see cref="CommandList"/> where to register the command.</param>
-        /// <param name="stagingTexture">The staging Texture used to transfer the Texture contents to.</param>
-        /// <param name="toData">The destination buffer to copy the Texture data into.</param>
-        /// <param name="arrayIndex">
-        ///   <para>
-        ///     The array index.
-        ///     If the Texture is not a Texture Array or a Cube-map, only a single array slice will exist with index 0, which is the default value.
-        ///   </para>
-        ///   <para>This index must be 0 for a three-dimensional Texture.</para>
-        /// </param>
-        /// <param name="mipLevel">
-        ///   The mip-level to get the data from.
-        ///   By default, the first mip-level at index 0 is selected, which is the most detailed one.
-        /// </param>
-        /// <param name="doNotWait">
-        ///   If <see langword="true"/> this method will return immediately if the resource is still being used by the GPU for writing.
-        ///   <see langword="false"/> makes this method wait until the operation is complete. The default value is <see langword="false"/> (wait).
-        /// </param>
+        /// <param name="commandList">The Command List that records the copies.</param>
         /// <returns>
-        ///   <see langword="true"/> if data was correctly retrieved;
-        ///   <see langword="false"/> if <paramref name="doNotWait"/> flag was <see langword="true"/> and the resource is still being used by the GPU for writing.
+        ///   The Image on its way. Block until the GPU has run the copies with <see cref="PendingImageReadback.Wait"/>, or
+        ///   check <see cref="PendingImageReadback.IsCompleted"/> in a later frame first.
         /// </returns>
-        /// <exception cref="ArgumentException">
-        ///   The length of the destination buffer <paramref name="toData"/> is not compatible with the expected largestSize for the data
-        ///   at <paramref name="arrayIndex"/> and <paramref name="mipLevel"/>.
+        /// <exception cref="NotSupportedException">
+        ///   The Texture is multi-sampled, or is a depth-stencil Texture with a stencil: an Image has one format, so read
+        ///   each plane with <see cref="ReadBack{T}"/>.
         /// </exception>
-        public unsafe bool GetData<TData>(CommandList commandList, Texture stagingTexture, TData[] toData, int arrayIndex = 0, int mipLevel = 0, bool doNotWait = false) where TData : unmanaged
+        public PendingImageReadback ReadBackImage(CommandList commandList)
         {
-            return GetData(commandList, stagingTexture, toData.AsSpan(), arrayIndex, mipLevel, doNotWait);
-        }
+            ArgumentNullException.ThrowIfNull(commandList);
+            if (HasStencilPlane(Format))
+                throw new NotSupportedException($"An Image has one format: read the depth and the stencil planes of a {Format} Texture with {nameof(ReadBack)} and a {nameof(TexturePlane)}.");
 
-        /// <summary>
-        ///   Copies the contents of the Texture from GPU memory to CPU memory using a specific staging Resource.
-        /// </summary>
-        /// <param name="commandList">The <see cref="CommandList"/> where to register the command.</param>
-        /// <param name="stagingTexture">The staging Texture used to transfer the Texture contents to.</param>
-        /// <param name="toData">A ptrFromData to the data buffer in CPU memory to copy the Texture contents into.</param>
-        /// <param name="arrayIndex">
-        ///   <para>
-        ///     The array index.
-        ///     If the Texture is not a Texture Array or a Cube-map, only a single array slice will exist with index 0, which is the default value.
-        ///   </para>
-        ///   <para>This index must be 0 for a three-dimensional Texture.</para>
-        /// </param>
-        /// <param name="mipLevel">
-        ///   The mip-level to get the data from.
-        ///   By default, the first mip-level at index 0 is selected, which is the most detailed one.
-        /// </param>
-        /// <param name="doNotWait">
-        ///   If <see langword="true"/> this method will return immediately if the resource is still being used by the GPU for writing.
-        ///   <see langword="false"/> makes this method wait until the operation is complete. The default value is <see langword="false"/> (wait).
-        /// </param>
-        /// <returns>
-        ///   <see langword="true"/> if data was correctly retrieved;
-        ///   <see langword="false"/> if <paramref name="doNotWait"/> flag was <see langword="true"/> and the resource is still being used by the GPU for writing.
-        /// </returns>
-        /// <exception cref="ArgumentException">
-        ///   The length of the destination buffer <paramref name="toData"/> is not compatible with the expected largestSize for the data
-        ///   at <paramref name="arrayIndex"/> and <paramref name="mipLevel"/>.
-        /// </exception>
-        [Obsolete("This method is obsolete. Use the Span-based methods instead")]
-        public unsafe bool GetData(CommandList commandList, Texture stagingTexture, DataPointer toData, int arrayIndex = 0, int mipLevel = 0, bool doNotWait = false)
-        {
-            return GetData(commandList, stagingTexture, new Span<byte>((void*)toData.Pointer, toData.Size), arrayIndex, mipLevel, doNotWait);
-        }
+            var texture = RootTexture;
+            var count = texture.MipLevelCount * texture.ArraySize;
+            Span<TextureFootprint> footprints = count <= 64 ? stackalloc TextureFootprint[count] : new TextureFootprint[count];
+            var size = texture.GetCopyableFootprints(0, footprints);
 
-        /// <summary>
-        ///   Copies the contents of the Texture from GPU memory to CPU memory using a specific staging Resource.
-        /// </summary>
-        /// <param name="commandList">The <see cref="CommandList"/> where to register the command.</param>
-        /// <param name="stagingTexture">The staging Texture used to transfer the Texture contents to.</param>
-        /// <param name="toData">The data buffer in CPU memory to copy the Texture contents into.</param>
-        /// <param name="arrayIndex">
-        ///   <para>
-        ///     The array index.
-        ///     If the Texture is not a Texture Array or a Cube-map, only a single array slice will exist with index 0, which is the default value.
-        ///   </para>
-        ///   <para>This index must be 0 for a three-dimensional Texture.</para>
-        /// </param>
-        /// <param name="mipLevel">
-        ///   The mip-level to get the data from.
-        ///   By default, the first mip-level at index 0 is selected, which is the most detailed one.
-        /// </param>
-        /// <param name="doNotWait">
-        ///   If <see langword="true"/> this method will return immediately if the resource is still being used by the GPU for writing.
-        ///   <see langword="false"/> makes this method wait until the operation is complete. The default value is <see langword="false"/> (wait).
-        /// </param>
-        /// <returns>
-        ///   <see langword="true"/> if data was correctly retrieved;
-        ///   <see langword="false"/> if <paramref name="doNotWait"/> flag was <see langword="true"/> and the resource is still being used by the GPU for writing.
-        /// </returns>
-        /// <exception cref="ArgumentException">
-        ///   The length of the destination buffer <paramref name="toData"/> is not compatible with the expected largestSize for the data
-        ///   at <paramref name="arrayIndex"/> and <paramref name="mipLevel"/>.
-        /// </exception>
-        public unsafe bool GetData<T>(CommandList commandList, Texture stagingTexture, Span<T> toData, int arrayIndex = 0, int mipLevel = 0, bool doNotWait = false) where T : unmanaged
-        {
-            ArgumentNullException.ThrowIfNull(stagingTexture);
-
-            // Get a description for the specified mip-level
-            ref readonly var mipmap = ref GetMipMapDescription(mipLevel);
-
-            int height = mipmap.HeightPacked;
-            int depth = mipmap.Depth;
-            int rowStride = mipmap.RowStride;
-            int textureDepthStride = mipmap.DepthStride;
-            int mipMapSize = mipmap.MipmapSize;
-
-            int destLengthInBytes = toData.Length * sizeof(T);
-
-            if (destLengthInBytes > mipMapSize)
-                throw new ArgumentException($"The length of the destination buffer ({destLengthInBytes} bytes) is not compatible with " +
-                    $"the expected largestSize ({mipMapSize} bytes) : Width * Height * Depth * sizeof(Format) largestSize in bytes");
-
-            // Copy the actual content of the texture to the staging Resource
-            if (!ReferenceEquals(this, stagingTexture))
-                commandList.Copy(this, stagingTexture);
-
-            int subResourceIndex = GetSubResourceIndex(arrayIndex, mipLevel);
-
-            // Map the staging Resource to CPU-accessible memory
-            var mappedResource = commandList.MapSubResource(stagingTexture, subResourceIndex, MapMode.Read, doNotWait);
-
-            // Box can be empty if `doNotWait` is true: Return false if empty
-            var box = mappedResource.DataBox;
-            if (box.IsEmpty)
-                return false;
-
-            // If depth == 1 (like for 1D, 2D, or Cube), then depthStride is not used
-            var boxDepthStride = Depth == 1 ? box.SlicePitch : textureDepthStride;
-
-            var isFlippedTexture = IsFlipped();
-
-            // The fast way: If same stride, we can directly copy the whole texture in one shot
-            if (box.RowPitch == rowStride && boxDepthStride == textureDepthStride && !isFlippedTexture)
+            var pool = GraphicsDevice.Readbacks;
+            var slot = pool.Acquire(size, commandList);
+            try
             {
-                fixed (void* destPtr = toData)
-                    MemoryUtilities.CopyWithAlignmentFallback(destPtr, (void*) box.DataPointer, (uint) mipMapSize);
+                // Throws NotSupportedException for a multi-sampled Texture
+                for (int i = 0; i < footprints.Length; i++)
+                    commandList.CopyTextureToBuffer(texture, i, slot.Buffer, footprints[i].Offset);
             }
-            else
+            catch
             {
-                // Otherwise, the long way by copying each scanline
-                var sourcePerDepthPtr = (byte*) box.DataPointer;
-                fixed (T* ptr = toData)
-                {
-                    byte* destPtr = (byte*) ptr;
-
-                    // Iterate on all depths
-                    for (int j = 0; j < depth; j++)
-                    {
-                        var sourcePtr = sourcePerDepthPtr;
-
-                        // Iterate on each line
-                        if (isFlippedTexture)
-                        {
-                            sourcePtr += box.RowPitch * (height - 1);
-                            for (int i = height - 1; i >= 0; i--)
-                            {
-                                // Copy a single row
-                                MemoryUtilities.CopyWithAlignmentFallback(destPtr, sourcePtr, (uint) rowStride);
-                                sourcePtr -= box.RowPitch;
-                                destPtr += rowStride;
-                            }
-                        }
-                        else
-                        {
-                            for (int i = 0; i < height; i++)
-                            {
-                                // Copy a single row
-                                MemoryUtilities.CopyWithAlignmentFallback(destPtr, sourcePtr, (uint) rowStride);
-                                sourcePtr += box.RowPitch;
-                                destPtr += rowStride;
-                            }
-                        }
-                        sourcePerDepthPtr += box.SlicePitch;
-                    }
-                }
+                pool.Abandon(slot);
+                throw;
             }
-
-            commandList.UnmapSubResource(mappedResource);
-
-            return true;
+            return new PendingImageReadback(pool, slot.Index, pool.RecordedImage(slot, texture.Description, footprints, texture.IsFlipped()));
         }
-
-        #endregion
 
         #region SetData: Writing data into the Texture
 
@@ -1348,16 +1144,16 @@ namespace Stride.Graphics
         ///   This can also occur when the stride is different from the optimal stride, and <typeparamref name="TData"/> is not the same largestSize as
         ///   the largestSize of <see cref="Format"/>.
         /// </exception>
-        /// <exception cref="ArgumentException">
-        ///   <paramref name="region"/> can only be specified (non-<see langword="null"/>) for Textures with <see cref="GraphicsResourceUsage.Default"/>.
-        /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
         ///   The <paramref name="region"/> largestSize (in any of its dimensions) cannot be greater than the mip-level largestSize.
         /// </exception>
         /// <remarks>
-        ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about
-        ///   usage and restrictions.
+        ///   It copies the data into upload memory, then on the GPU. For many Texture updates per frame, see
+        ///   <see cref="CommandList.CopyBufferToTexture"/>.
         /// </remarks>
+        /// <exception cref="NotSupportedException">
+        ///   The Texture is a depth-stencil one with a stencil: write each plane with <see cref="CommandList.CopyBufferToTexture"/>.
+        /// </exception>
         public unsafe void SetData<TData>(CommandList commandList, TData[] fromData, int arrayIndex = 0, int mipLevel = 0, ResourceRegion? region = null) where TData : unmanaged
         {
             SetData<TData>(commandList, fromData.AsSpan(), arrayIndex, mipLevel, region);
@@ -1388,17 +1184,17 @@ namespace Stride.Graphics
         ///   at <paramref name="arrayIndex"/> and <paramref name="mipLevel"/>.
         ///   The buffer must contain enough bytes for the selected region, including its row pitch.
         /// </exception>
-        /// <exception cref="ArgumentException">
-        ///   <paramref name="region"/> can only be specified (non-<see langword="null"/>) for Textures with <see cref="GraphicsResourceUsage.Default"/>.
-        /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
         ///   The <paramref name="region"/> largestSize (in any of its dimensions) cannot be greater than the mip-level largestSize.
         /// </exception>
         /// <remarks>
-        ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about
-        ///   usage and restrictions.
+        ///   It copies the data into upload memory, then on the GPU. For many Texture updates per frame, see
+        ///   <see cref="CommandList.CopyBufferToTexture"/>.
         /// </remarks>
         [Obsolete("This method is obsolete. Use the Span-based methods instead")]
+        /// <exception cref="NotSupportedException">
+        ///   The Texture is a depth-stencil one with a stencil: write each plane with <see cref="CommandList.CopyBufferToTexture"/>.
+        /// </exception>
         public unsafe void SetData(CommandList commandList, DataPointer fromData, int arrayIndex = 0, int mipLevel = 0, ResourceRegion? region = null)
         {
             SetData(commandList, new ReadOnlySpan<byte>((void*) fromData.Pointer, fromData.Size), arrayIndex, mipLevel, region);
@@ -1431,22 +1227,20 @@ namespace Stride.Graphics
         ///   This can also occur when the stride is different from the optimal stride, and <typeparamref name="TData"/> is not the same largestSize as
         ///   the largestSize of <see cref="Format"/>.
         /// </exception>
-        /// <exception cref="ArgumentException">
-        ///   <paramref name="region"/> can only be specified (non-<see langword="null"/>) for Textures with <see cref="GraphicsResourceUsage.Default"/>.
-        /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
         ///   The <paramref name="region"/> largestSize (in any of its dimensions) cannot be greater than the mip-level largestSize.
         /// </exception>
         /// <remarks>
-        ///   See <see cref="CommandList.MapSubResource"/> and <see cref="CommandList.UpdateSubResource(GraphicsResource, int, DataBox, ResourceRegion)">CommandList.UpdateSubResource</see> for more information about
-        ///   usage and restrictions.
+        ///   It copies the data into upload memory, then on the GPU. For many Texture updates per frame, see
+        ///   <see cref="CommandList.CopyBufferToTexture"/>.
         /// </remarks>
+        /// <exception cref="NotSupportedException">
+        ///   The Texture is a depth-stencil one with a stencil: write each plane with <see cref="CommandList.CopyBufferToTexture"/>.
+        /// </exception>
         public unsafe void SetData<TData>(CommandList commandList, ReadOnlySpan<TData> fromData, int arrayIndex = 0, int mipLevel = 0, ResourceRegion? region = null) where TData : unmanaged
         {
             ArgumentNullException.ThrowIfNull(commandList);
-
-            if (region.HasValue && Usage != GraphicsResourceUsage.Default)
-                throw new ArgumentException($"A region can only be specified for Textures with {nameof(GraphicsResourceUsage)}.{nameof(GraphicsResourceUsage.Default)}", nameof(region));
+            CheckSetDataFormat();
 
             // Get a description for the specified mip-level
             ref readonly var mipmap = ref GetMipMapDescription(mipLevel);
@@ -1489,55 +1283,61 @@ namespace Stride.Graphics
 
             fixed (void* ptrFromData = fromData)
             {
-                // If the Texture is declared as Default usage, we use UpdateSubresource that supports sub-Resource region
-                if (Usage == GraphicsResourceUsage.Default)
+                if (region is ResourceRegion validRegion)
                 {
-                    if (region is ResourceRegion validRegion)
-                    {
-                        commandList.UpdateSubResource(resource: this, subResourceIndex, new DataBox((nint) ptrFromData, rowStride, textureDepthStride), validRegion);
-                    }
-                    else
-                    {
-                        commandList.UpdateSubResource(resource: this, subResourceIndex, new DataBox((nint) ptrFromData, rowStride, textureDepthStride));
-                    }
+                    commandList.UpdateSubResource(resource: this, subResourceIndex, new DataBox((nint) ptrFromData, rowStride, textureDepthStride), validRegion);
                 }
                 else
                 {
-                    var mappedResource = commandList.MapSubResource(resource: this, subResourceIndex, Usage == GraphicsResourceUsage.Dynamic ? MapMode.WriteDiscard : MapMode.Write);
-                    var box = mappedResource.DataBox;
-
-                    // If depth == 1 (like for 1D, 2D, or Cube), then depthStride is not used
-                    var boxDepthStride = Depth == 1 ? box.SlicePitch : textureDepthStride;
-
-                    // The fast way: If same stride, we can directly copy the whole texture in one shot
-                    if (box.RowPitch == rowStride && boxDepthStride == textureDepthStride)
-                    {
-                        MemoryUtilities.CopyWithAlignmentFallback((void*) box.DataPointer, ptrFromData, (uint) sizeOfTextureData);
-                    }
-                    else
-                    {
-                        // Otherwise, the long way by copying each scanline
-                        var destPerDepthPtr = (byte*) box.DataPointer;
-                        var sourcePtr = (byte*) ptrFromData;
-
-                        // Iterate on all depths
-                        for (int z = 0; z < depth; z++)
-                        {
-                            var destPtr = destPerDepthPtr;
-
-                            // Iterate on each line
-                            for (int y = 0; y < height; y++)
-                            {
-                                MemoryUtilities.CopyWithAlignmentFallback(destPtr, sourcePtr, (uint) rowStride);
-                                destPtr += box.RowPitch;
-                                sourcePtr += rowStride;
-                            }
-                            destPerDepthPtr += box.SlicePitch;
-                        }
-                    }
-                    commandList.UnmapSubResource(mappedResource);
+                    commandList.UpdateSubResource(resource: this, subResourceIndex, new DataBox((nint) ptrFromData, rowStride, textureDepthStride));
                 }
             }
+        }
+
+        /// <summary>
+        ///   Copies texels laid out with a row pitch of their own, such as a decoded video frame, from CPU memory into a
+        ///   subresource of the Texture.
+        /// </summary>
+        /// <param name="commandList">The <see cref="CommandList"/> that records the copy.</param>
+        /// <param name="fromData">
+        ///   The texels: the address of the first row, the bytes from a row to the next (at least the size of a row of
+        ///   <paramref name="region"/>, and a multiple of the size of a texel or block), and the bytes from a depth slice to
+        ///   the next for a 3D Texture.
+        /// </param>
+        /// <param name="arrayIndex">The array slice to write; 0 for a three-dimensional Texture.</param>
+        /// <param name="mipLevel">The mip-level to write; 0, the default, is the most detailed one.</param>
+        /// <param name="region">The box of texels to write, or <see langword="null"/> for the whole subresource.</param>
+        /// <remarks>
+        ///   Like every <c>SetData</c>, it copies for you: into upload memory, then on the GPU. For many Texture updates per
+        ///   frame, write the texels into <see cref="CommandList.AllocateTransient"/> memory and copy them with
+        ///   <see cref="CommandList.CopyBufferToTexture"/>, which saves the CPU copy.
+        /// </remarks>
+        /// <exception cref="ArgumentException"><paramref name="fromData"/> has no address, or a pitch is too small.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="region"/> is not all in the mip-level.</exception>
+        /// <exception cref="NotSupportedException">
+        ///   The Texture is a depth-stencil one with a stencil: write each plane with <see cref="CommandList.CopyBufferToTexture"/>.
+        /// </exception>
+        public void SetData(CommandList commandList, DataBox fromData, int arrayIndex = 0, int mipLevel = 0, ResourceRegion? region = null)
+        {
+            ArgumentNullException.ThrowIfNull(commandList);
+            CheckSetDataFormat();
+            if (fromData.DataPointer == 0)
+                throw new ArgumentException("The DataBox has no address.", nameof(fromData));
+
+            ref readonly var mipmap = ref GetMipMapDescription(mipLevel);
+            var box = region ?? new ResourceRegion(0, 0, 0, mipmap.Width, mipmap.Height, mipmap.Depth);
+            if (box.Left < 0 || box.Top < 0 || box.Front < 0 || box.Right > mipmap.Width || box.Bottom > mipmap.Height || box.Back > mipmap.Depth)
+                throw new ArgumentOutOfRangeException(nameof(region), $"The region is not all in the mip-level ({mipmap.Width} x {mipmap.Height} x {mipmap.Depth}).");
+            if (box.Width <= 0 || box.Height <= 0 || box.Depth <= 0)
+                return;
+
+            Image.ComputePitch(Format, box.Width, box.Height, out var rowSize, out _, out _, out var rowCount);
+            if (fromData.RowPitch < rowSize)
+                throw new ArgumentException($"The row pitch ({fromData.RowPitch}) is smaller than a row of the region ({rowSize} bytes).", nameof(fromData));
+            if (box.Depth > 1 && fromData.SlicePitch < fromData.RowPitch * rowCount)
+                throw new ArgumentException($"The slice pitch ({fromData.SlicePitch}) is smaller than a slice of the region ({fromData.RowPitch * rowCount} bytes).", nameof(fromData));
+
+            commandList.UpdateSubResource(resource: this, GetSubResourceIndex(arrayIndex, mipLevel), fromData, box);
         }
 
         #endregion
@@ -1552,29 +1352,11 @@ namespace Stride.Graphics
         /// </remarks>
         public Texture Clone()
         {
-            var cloneableDescription = textureDescription.ToCloneableDescription();
-
             var texture = GraphicsDevice.IsDebugMode
                 ? new Texture(GraphicsDevice, Name)
                 : new Texture(GraphicsDevice);
 
-            return texture.InitializeFrom(in cloneableDescription, in ViewDescription);
-        }
-
-        /// <summary>
-        ///   Creates a new Texture with the needed changes to serve as a staging Texture that can be read / written by the CPU.
-        /// </summary>
-        /// <returns>The equivalent staging Texture.</returns>
-        public Texture ToStaging()
-        {
-            var stagingDescription = textureDescription.ToStagingDescription();
-            var stagingViewDescription = ViewDescription.ToStagingDescription();
-
-            var texture = GraphicsDevice.IsDebugMode
-                ? new Texture(GraphicsDevice, Name)
-                : new Texture(GraphicsDevice);
-
-            return texture.InitializeFrom(in stagingDescription, in stagingViewDescription);
+            return texture.InitializeFrom(in textureDescription, in ViewDescription);
         }
 
         /// <summary>
@@ -1587,21 +1369,17 @@ namespace Stride.Graphics
         ///   (i.e. how it is bound, how can it be read / written, etc.).
         ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
         /// </param>
-        /// <param name="usage">
-        ///   A combination of flags determining how the Texture will be used during rendering.
-        ///   The default is <see cref="GraphicsResourceUsage.Immutable"/>, meaning it will need read access by the GPU.
-        /// </param>
         /// <param name="loadAsSrgb">
         ///   <see langword="true"/> if the Texture should be loaded as an sRGB Texture;
         ///   <see langword="false"/> to load it in its default format.
         /// </param>
         /// <param name="alphaLoadMode">The requested alpha conversion mode.</param>
         /// <returns>The loaded Texture.</returns>
-        public static Texture Load(GraphicsDevice device, Stream stream, TextureFlags textureFlags = TextureFlags.ShaderResource, GraphicsResourceUsage usage = GraphicsResourceUsage.Immutable, bool loadAsSrgb = false, AlphaLoadMode alphaLoadMode = AlphaLoadMode.Preserve)
+        public static Texture Load(GraphicsDevice device, Stream stream, TextureFlags textureFlags = TextureFlags.ShaderResource, bool loadAsSrgb = false, AlphaLoadMode alphaLoadMode = AlphaLoadMode.Preserve)
         {
             using var image = Image.Load(stream, loadAsSrgb, alphaLoadMode);
 
-            return New(device, image, textureFlags, usage);
+            return New(device, image, textureFlags);
         }
 
         /// <summary>
@@ -1614,16 +1392,12 @@ namespace Stride.Graphics
         ///   (i.e. how it is bound, how can it be read / written, etc.).
         ///   By default, it is <see cref="TextureFlags.ShaderResource"/>.
         /// </param>
-        /// <param name="usage">
-        ///   A combination of flags determining how the Texture will be used during rendering.
-        ///   The default is <see cref="GraphicsResourceUsage.Immutable"/>, meaning it will need read access by the GPU.
-        /// </param>
         /// <returns>The loaded Texture.</returns>
         /// <exception cref="ArgumentNullException">
         ///   <paramref name="device"/> is <see langword="null"/>, or
         ///   <paramref name="image"/> is <see langword="null"/>.
         /// </exception>
-        public static Texture New(GraphicsDevice device, Image image, TextureFlags textureFlags = TextureFlags.ShaderResource, GraphicsResourceUsage usage = GraphicsResourceUsage.Immutable)
+        public static Texture New(GraphicsDevice device, Image image, TextureFlags textureFlags = TextureFlags.ShaderResource)
         {
             ArgumentNullException.ThrowIfNull(device);
             ArgumentNullException.ThrowIfNull(image);
@@ -1669,99 +1443,27 @@ namespace Stride.Graphics
         ///   </para>
         /// </exception>
         public static Texture New(GraphicsDevice graphicsDevice, TextureDescription description, TextureViewDescription viewDescription, params DataBox[] boxes)
+            => New(graphicsDevice, description, viewDescription, boxes, UploadUrgency.Frame);
+
+        /// <summary>
+        ///   Creates a new Texture with initial data that the GPU needs only as soon as <paramref name="urgency"/> says.
+        /// </summary>
+        internal static Texture New(GraphicsDevice graphicsDevice, TextureDescription description, TextureViewDescription viewDescription, DataBox[] boxes, UploadUrgency urgency)
         {
             ArgumentNullException.ThrowIfNull(graphicsDevice);
 
             var texture = graphicsDevice.IsDebugMode
                 ? new Texture(graphicsDevice, GetViewDebugName(in description, in viewDescription))
                 : new Texture(graphicsDevice);
+            texture.UploadUrgency = urgency;
 
             return texture.InitializeFrom(in description, in viewDescription, boxes);
         }
 
         /// <summary>
-        ///   Saves the Texture to a stream with the specified image format.
+        ///   How soon the GPU needs the initial data the Texture is created with.
         /// </summary>
-        /// <param name="commandList">The <see cref="CommandList"/> where to register the command.</param>
-        /// <param name="stream">The stream to write the Texture contents to.</param>
-        /// <param name="fileType">The type of the image file to create.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
-        public void Save(CommandList commandList, Stream stream, ImageFileType fileType)
-        {
-            ArgumentNullException.ThrowIfNull(stream);
-
-            using var staging = ToStaging();
-            Save(commandList, stream, staging, fileType);
-        }
-
-        /// <summary>
-        ///   Copies the contents of the Texture on GPU memory to an <see cref="Image"/> on the CPU.
-        /// </summary>
-        /// <param name="commandList">The <see cref="CommandList"/> where to register the command.</param>
-        /// <returns>The Image on CPU memory.</returns>
-        public Image GetDataAsImage(CommandList commandList)
-        {
-            // Directly if this is a staging Resource
-            if (Usage == GraphicsResourceUsage.Staging)
-                return GetDataAsImage(commandList, stagingTexture: this);
-
-            using var stagingTexture = ToStaging();
-            return GetDataAsImage(commandList, stagingTexture);
-        }
-
-        /// <summary>
-        ///   Gets the contents of the Texture on GPU memory to an <see cref="Image"/> on the CPU.
-        /// </summary>
-        /// <param name="commandList">The <see cref="CommandList"/> where to register the command.</param>
-        /// <param name="stagingTexture">
-        ///   The staging Texture used to temporarily transfer the image from GPU memory to CPU memory.
-        /// </param>
-        /// <exception cref="ArgumentException"><paramref name="stagingTexture"/> is not a staging Texture.</exception>
-        /// <exception cref="ArgumentNullException"><paramref name="stagingTexture"/> is <see langword="null"/>.</exception>
-        /// <returns>The Image on CPU memory.</returns>
-        public unsafe Image GetDataAsImage(CommandList commandList, Texture stagingTexture)
-        {
-            ArgumentNullException.ThrowIfNull(stagingTexture);
-
-            if (stagingTexture.Usage != GraphicsResourceUsage.Staging)
-                throw new ArgumentException("Invalid Texture used as staging Resource. It must have GraphicsResourceUsage.Staging", nameof(stagingTexture));
-
-            var image = Image.New(stagingTexture.Description);
-            try
-            {
-                for (int arrayIndex = 0; arrayIndex < image.Description.ArraySize; arrayIndex++)
-                {
-                    for (int mipLevel = 0; mipLevel < image.Description.MipLevels; mipLevel++)
-                    {
-                        var pixelBuffer = image.PixelBuffer[arrayIndex, mipLevel];
-                        GetData(commandList, stagingTexture, new Span<byte>((byte*) pixelBuffer.DataPointer, pixelBuffer.BufferStride), arrayIndex, mipLevel);
-                    }
-                }
-            }
-            catch
-            {
-                // If there was an exception, free the allocated image to avoid any memory leak
-                image.Dispose();
-                throw;
-            }
-            return image;
-        }
-
-        /// <summary>
-        ///   Saves the Texture to a stream with a specified format.
-        /// </summary>
-        /// <param name="commandList">The <see cref="CommandList"/> where to register the command.</param>
-        /// <param name="stream">The stream to write the Texture to.</param>
-        /// <param name="stagingTexture">
-        ///   The staging Texture used to temporarily transfer the image from GPU memory to CPU memory.
-        /// </param>
-        /// <param name="fileType">The type of the image file to create.</param>
-        /// <exception cref="ArgumentException"><paramref name="stagingTexture"/> is not a staging Texture.</exception>
-        public void Save(CommandList commandList, Stream stream, Texture stagingTexture, ImageFileType fileType)
-        {
-            using var image = GetDataAsImage(commandList, stagingTexture);
-            image.Save(stream, fileType);
-        }
+        internal UploadUrgency UploadUrgency;
 
         /// <summary>
         ///   Calculates the mipmap count for a Texture with the specified dimensions up to a requested mip-level.
@@ -2001,94 +1703,142 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Determines the correct <see cref="GraphicsResourceUsage"/> for the provided Texture flags combination.
+        ///   Gets where consecutive subresources of the Texture lie in a Buffer they are copied to or from with
+        ///   <see cref="CommandList.CopyTextureToBuffer"/> and <see cref="CommandList.CopyBufferToTexture"/>.
         /// </summary>
-        /// <param name="usage">The current Texture's intended usage.</param>
-        /// <param name="flags">The Texture's flags.</param>
-        /// <returns>The adjusted Texture flags.</returns>
-        internal static GraphicsResourceUsage GetUsageWithFlags(GraphicsResourceUsage usage, TextureFlags flags)
+        /// <param name="firstSubresource">
+        ///   The index of the first subresource of the whole Texture (the parent of a View): <c>arraySlice * MipLevelCount + mipLevel</c>.
+        /// </param>
+        /// <param name="footprints">Receives one footprint per subresource, from <paramref name="firstSubresource"/> on.</param>
+        /// <param name="baseOffset">
+        ///   Where the subresources start in the Buffer. The first footprint starts at the next offset the graphics API accepts
+        ///   (see <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>).
+        /// </param>
+        /// <returns>The bytes from <paramref name="baseOffset"/> to the end of the last subresource.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">The subresources are not all in the Texture.</exception>
+        /// <param name="plane">
+        ///   The plane of a depth-stencil format with a stencil, which a copy takes one at a time; <see langword="null"/> for
+        ///   any other format.
+        /// </param>
+        public long GetCopyableFootprints(int firstSubresource, Span<TextureFootprint> footprints, long baseOffset = 0, TexturePlane? plane = null)
+            => GraphicsDevice.GetCopyableFootprints(in RootTexture.textureDescription, firstSubresource, footprints, baseOffset, plane);
+
+        /// <summary>
+        ///   Gets where one subresource of the Texture lies in a Buffer it is copied to or from.
+        /// </summary>
+        /// <param name="subresource">
+        ///   The index of the subresource of the whole Texture (the parent of a View): <c>arraySlice * MipLevelCount + mipLevel</c>.
+        /// </param>
+        /// <param name="offset">
+        ///   Where the subresource starts in the Buffer, aligned up to what the graphics API accepts
+        ///   (see <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>).
+        /// </param>
+        /// <returns>The footprint of the subresource.</returns>
+        /// <param name="plane">
+        ///   The plane of a depth-stencil format with a stencil, which a copy takes one at a time; <see langword="null"/> for
+        ///   any other format.
+        /// </param>
+        public TextureFootprint GetCopyableFootprint(int subresource, long offset = 0, TexturePlane? plane = null)
+            => GraphicsDevice.GetCopyableFootprint(in RootTexture.textureDescription, subresource, offset, plane);
+
+        /// <summary>
+        ///   Gets where a box of texels of one subresource of the Texture lies in a Buffer it is copied to or from.
+        /// </summary>
+        /// <param name="subresource">
+        ///   The index of the subresource of the whole Texture (the parent of a View): <c>arraySlice * MipLevelCount + mipLevel</c>.
+        /// </param>
+        /// <param name="region">
+        ///   The box of texels in the subresource. For a block-compressed format, it starts on a block, and ends on a block or
+        ///   at the edge of the subresource.
+        /// </param>
+        /// <param name="offset">
+        ///   Where the box starts in the Buffer, aligned up to what the graphics API accepts
+        ///   (see <see cref="GraphicsDeviceFeatures.TextureCopyPlacementAlignment"/>).
+        /// </param>
+        /// <param name="plane">
+        ///   The plane of a depth-stencil format with a stencil, as for the other copies; <see langword="null"/> for any other
+        ///   format. A depth-stencil Texture is copied whole, so a box of one has no footprint yet.
+        /// </param>
+        /// <returns>The footprint of the box, with its size in texels.</returns>
+        public TextureFootprint GetCopyableFootprint(int subresource, ResourceRegion region, long offset = 0, TexturePlane? plane = null)
+            => GraphicsDevice.GetCopyableFootprint(in RootTexture.textureDescription, subresource, region, offset, plane);
+
+        /// <summary>
+        ///   Computes the footprints of consecutive subresources of a Texture with the description, as the graphics API places them.
+        /// </summary>
+        internal static partial void GetCopyableFootprintsImpl(GraphicsDevice device, in TextureDescription description, int firstSubresource,
+                                                               Span<TextureFootprint> footprints, long baseOffset, TexturePlane? plane);
+
+        // SetData writes whole texels: a format with a stencil is written one plane at a time
+        private void CheckSetDataFormat()
         {
-            // If we have a Texture supporting Render Target View or Unordered Access View, force GraphicsResourceUsage.Default
-            return flags.HasFlag(TextureFlags.RenderTarget) || flags.HasFlag(TextureFlags.UnorderedAccess)
-                ? GraphicsResourceUsage.Default
-                : usage;
+            if (HasStencilPlane(Format))
+                throw new NotSupportedException($"SetData can't write a {Format} Texture, whose depth and stencil are separate planes: write each plane with CommandList.CopyBufferToTexture and a {nameof(TexturePlane)}.");
         }
 
         /// <summary>
-        ///   Computes the size of a specific Texture's sub-Resource.
+        ///   Gets a value indicating whether a format is a depth or depth-stencil format.
         /// </summary>
-        /// <param name="subResourceIndex">The index of the sub-Resource.</param>
-        /// <returns>The size of the sub-Resource, in bytes.</returns>
-        internal int ComputeSubResourceSize(int subResourceIndex)
-        {
-            var mipLevel = subResourceIndex % MipLevelCount;
-
-            var slicePitch = ComputeSlicePitch(mipLevel);
-            var depth = CalculateMipSize(Description.Depth, mipLevel);
-
-            return (slicePitch * depth + TextureSubresourceAlignment - 1) / TextureSubresourceAlignment * TextureSubresourceAlignment;
-        }
+        internal static bool IsDepthStencilFormat(PixelFormat format)
+            => format is PixelFormat.D16_UNorm or PixelFormat.D32_Float || HasStencilPlane(format);
 
         /// <summary>
-        ///   Computes the offset of a specific sub-Resource in the Texture's data buffer.
+        ///   Gets a value indicating whether a format has a stencil plane next to its depth plane.
         /// </summary>
-        /// <param name="subResourceIndex">The index of the sub-Resource.</param>
-        /// <param name="depthSlice">The depth slice.</param>
-        /// <returns>The offset of the sub-Resource at <paramref name="subResourceIndex"/>, in bytes.</returns>
-        internal int ComputeBufferOffset(int subResourceIndex, int depthSlice)
-        {
-            int offset = 0;
+        internal static bool HasStencilPlane(PixelFormat format)
+            => format is PixelFormat.D24_UNorm_S8_UInt or PixelFormat.D32_Float_S8X24_UInt or PixelFormat.R24G8_Typeless or PixelFormat.R32G8X24_Typeless;
 
-            for (var i = 0; i < subResourceIndex; ++i)
+        /// <summary>
+        ///   Checks that a plane fits a format: one for a format with a stencil, none (or the depth) for any other.
+        /// </summary>
+        internal static void CheckPlane(PixelFormat format, TexturePlane? plane)
+        {
+            if (HasStencilPlane(format))
             {
-                offset += ComputeSubResourceSize(i);
+                if (plane is null)
+                    throw new ArgumentException($"A {format} Texture has a depth and a stencil plane: say which one with a {nameof(TexturePlane)}.", nameof(plane));
             }
-
-            if (depthSlice != 0)
-                offset += ComputeSlicePitch(subResourceIndex % Description.MipLevelCount) * depthSlice;
-
-            return offset;
+            else if (plane == TexturePlane.Stencil || (plane == TexturePlane.Depth && !IsDepthStencilFormat(format)))
+                throw new ArgumentException($"A {format} Texture has no {plane} plane.", nameof(plane));
         }
 
         /// <summary>
-        ///   Computes the slice pitch for a specific mip-level, i.e. the number of bytes a depth slice of that mip-level occupies in memory,
-        ///   including memory alignment considerations.
+        ///   Gets the format of the texels of a plane in a Buffer.
         /// </summary>
-        /// <param name="mipLevel">The mip-level index.</param>
-        /// <returns>The slice pitch of the <paramref name="mipLevel"/>, in bytes.</returns>
-        internal int ComputeSlicePitch(int mipLevel)
+        internal static PixelFormat GetPlaneFormat(PixelFormat format, TexturePlane? plane) => (format, plane) switch
         {
-            Image.ComputePitch(Format, CalculateMipSize(Width, mipLevel), CalculateMipSize(Height, mipLevel), out _, out _, out _, out var rowCount);
-            return ComputeRowPitch(mipLevel) * rowCount;
-        }
+            (PixelFormat.D24_UNorm_S8_UInt or PixelFormat.R24G8_Typeless, TexturePlane.Depth) => PixelFormat.R24_UNorm_X8_Typeless,
+            (PixelFormat.D32_Float_S8X24_UInt or PixelFormat.R32G8X24_Typeless, TexturePlane.Depth) => PixelFormat.R32_Float,
+            (_, TexturePlane.Stencil) => PixelFormat.R8_UInt,
+            _ => format,
+        };
 
         /// <summary>
-        ///   Computes the row pitch for a specific mip-level, i.e. the number of bytes a row of that mip-level occupies in memory,
-        ///   including memory alignment considerations.
-        ///   A row of a block-compressed format is a row of blocks.
+        ///   Computes the footprints of subresources with tight rows (padded to <paramref name="rowPitchAlignment"/>), each
+        ///   subresource at a multiple of 4 bytes and of the size of a texel or block.
         /// </summary>
-        /// <param name="mipLevel">The mip-level index.</param>
-        /// <returns>The row pitch of the <paramref name="mipLevel"/>, in bytes.</returns>
-        internal int ComputeRowPitch(int mipLevel)
+        private static void ComputeCopyableFootprints(in TextureDescription description, int firstSubresource, Span<TextureFootprint> footprints,
+                                                      long baseOffset, int rowPitchAlignment, TexturePlane? plane)
         {
-            Image.ComputePitch(Format, CalculateMipSize(Width, mipLevel), CalculateMipSize(Height, mipLevel), out var rowPitch, out _, out _, out _);
-            return (rowPitch + TextureRowPitchAlignment - 1) / TextureRowPitchAlignment * TextureRowPitchAlignment;
-        }
+            var format = GetPlaneFormat(description.Format, plane);
+            var texelSize = format.IsCompressed ? format.BlockSize : Math.Max(1, format.SizeInBytes);
+            // The least common multiple of 4 and the texel size
+            var placementAlignment = texelSize % 4 == 0 ? texelSize : texelSize % 2 == 0 ? texelSize * 2 : texelSize * 4;
 
-        /// <summary>
-        ///   Computes the total size of the Texture, taking into account all mip-levels and array slices.
-        /// </summary>
-        /// <returns>The total size of the Texture.</returns>
-        internal int ComputeBufferTotalSize()
-        {
-            int totalSize = 0;
-
-            for (int i = 0; i < Description.MipLevelCount; ++i)
+            var offset = baseOffset;
+            for (int i = 0; i < footprints.Length; i++)
             {
-                totalSize += ComputeSubResourceSize(i);
-            }
+                var mipLevel = (firstSubresource + i) % description.MipLevelCount;
+                var width = CalculateMipSize(description.Width, mipLevel);
+                var height = CalculateMipSize(description.Height, mipLevel);
+                var depth = CalculateMipSize(description.Depth, mipLevel);
+                Image.ComputePitch(format, width, height, out var rowSize, out _, out _, out var rowCount);
 
-            return totalSize * Description.ArraySize;
+                offset = (offset + placementAlignment - 1) / placementAlignment * placementAlignment;
+                var rowPitch = (rowSize + rowPitchAlignment - 1) / rowPitchAlignment * rowPitchAlignment;
+                footprints[i] = new TextureFootprint(offset, rowPitch, rowCount, rowSize, width, height, depth, format);
+                offset += footprints[i].Size;
+            }
         }
 
         /// <summary>

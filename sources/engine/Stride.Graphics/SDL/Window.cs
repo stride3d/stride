@@ -168,6 +168,24 @@ namespace Stride.Graphics.SDL
 
             uiWindow.WindowScene = scene;
             uiWindow.MakeKeyAndVisible();
+
+            // The window only turns to an orientation of the game later: give the view its final size now.
+            // A window smaller than the screen (iPad multitasking) does not turn.
+            var size = uiWindow.Bounds.Size;
+            var screenSize = scene.Screen.Bounds.Size;
+            if (Math.Min(size.Width, size.Height) == Math.Min(screenSize.Width, screenSize.Height)
+                && Math.Max(size.Width, size.Height) == Math.Max(screenSize.Width, screenSize.Height))
+            {
+                var controller = uiWindow.RootViewController;
+                var current = size.Width > size.Height
+                    ? UIKit.UIInterfaceOrientationMask.Landscape
+                    : UIKit.UIInterfaceOrientationMask.Portrait | UIKit.UIInterfaceOrientationMask.PortraitUpsideDown;
+                if ((controller.GetSupportedInterfaceOrientations() & current) == 0)
+                    size = new CoreGraphics.CGSize(size.Height, size.Width);
+
+                controller.View.Frame = new CoreGraphics.CGRect(CoreGraphics.CGPoint.Empty, size);
+                controller.View.LayoutIfNeeded();
+            }
         }
 #endif
 #endregion
@@ -751,10 +769,13 @@ namespace Stride.Graphics.SDL
                     // Dispose managed state (managed objects).
                     Disposed?.Invoke(this, EventArgs.Empty);
                     Application.UnregisterWindow(this);
+                    SDL.DestroyWindow(sdlHandle);
+                }
+                else
+                {
+                    Application.UnregisterFinalizedWindow(this);
                 }
 
-                // Free unmanaged resources (unmanaged objects) and override a finalizer below.
-                SDL.DestroyWindow(sdlHandle);
                 sdlHandle = null;
                 Handle = IntPtr.Zero;
             }

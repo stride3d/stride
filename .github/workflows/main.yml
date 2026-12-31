@@ -7,6 +7,7 @@ on:
       - 'master-*'
     paths:
       - '.github/workflows/**'
+      - '.github/actions/**'
       - 'build/**'
       - 'deps/**'
       - 'sources/**'
@@ -479,6 +480,15 @@ jobs:
       build-type: Debug
       coverage: ${{ !inputs.sdk }}
 
+  # The Avalonia Game Studio, headless on Windows, Linux and macOS; pull requests run it with the same label as the WPF one
+  GameStudio-Avalonia-Screenshots:
+    needs: changes
+    if: github.event_name == 'push' || inputs.sdk
+    uses: ./.github/workflows/test-gamestudio-avalonia-screenshots.yml
+    with:
+      sdk: ${{ inputs.sdk }}
+      build-type: Debug
+
   # Cross-platform (Avalonia) editor: builds its solution filter and runs its tests on Linux and Windows
   # (one matrix job), with the coverage of the Windows run. Builds on its own, so it only waits for the
   # path filter.
@@ -538,6 +548,7 @@ jobs:
       - Android-Tests-Game
       - EndUser-Tests
       - GameStudio-Screenshots
+      - GameStudio-Avalonia-Screenshots
       - Editor-Tests-Avalonia
       - Editor-Tests-Wpf
     if: always()

@@ -1,6 +1,8 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using System.Numerics;
+
 namespace Stride.Core.Mathematics;
 
 /// <summary>
@@ -13,5 +15,5 @@ public interface IIntersectableWithPlane
     /// </summary>
     /// <param name="plane">The plane to test.</param>
     /// <returns>Whether the two objects intersected.</returns>
-    public PlaneIntersectionType Intersects(ref readonly Plane plane);
+    public PlaneIntersectionType Intersects(in Plane plane);
 }

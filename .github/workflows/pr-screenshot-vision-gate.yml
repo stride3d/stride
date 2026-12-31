@@ -3,11 +3,11 @@ name: Screenshot Vision Gate
 # Trusted re-judge of frames a keyless screenshot run deferred. Fork PRs get no ANTHROPIC_API_KEY, so
 # the screenshot suite captures + LPIPS-scores there and marks borderline frames "deferred" instead of
 # failing. This workflow runs in base context (has the key) on the BASE checkout (trusted comparator),
-# over the PR's uploaded image artifacts and the PR's own gold images — data only, so no PR-built code
-# ever runs with the key. It posts a "Screenshot-Vision-Gate" status on the PR head: pending from the
-# start of a screenshot run (linked to that run, then to the gate run while it judges), then its
-# verdict. A run with no screenshots keeps the verdict of an
-# earlier run on the same commit. Mark it required to make deferrals blocking.
+# over the PR's uploaded image artifacts and the gold images of its merge commit — data only, so no
+# PR-built code ever runs with the key. It posts a "Screenshot-Vision-Gate" status on the PR head:
+# pending from the start of a screenshot run (linked to that run, then to the gate run while it
+# judges), then its verdict. A run with no screenshots keeps the verdict of an earlier run on the same
+# commit. Mark it required to make deferrals blocking.
 
 on:
   workflow_run:
@@ -17,6 +17,7 @@ on:
 permissions:
   contents: read
   actions: read       # download artifacts from the triggering run
+  pull-requests: read # find the PR's merge commit
   statuses: write     # post the gate status on the PR head
 
 jobs:
@@ -67,16 +68,40 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           lfs: true
 
-      # Golds from the PR itself, so a PR updating a baseline can pass before merge. Data only: sparse
-      # image folders, nothing executed, no token persisted. A changed gold is a binary diff reviewed
-      # with the PR. Falls back to the base golds on failure.
-      - name: Check out the PR's gold images
+      # The screenshot run captures the PR merged with its base branch, so the golds come from that merge
+      # too: those of the base branch, with the PR's own changes.
+      - name: Find the PR's merge commit
+        id: pr-merge
+        continue-on-error: true
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            // workflow_run.pull_requests is empty for a fork
+            const { data: prs } = await github.rest.pulls.list({
+              ...context.repo,
+              state: 'open',
+              head: `${run.head_repository.owner.login}:${run.head_branch}`,
+            });
+            for (const pr of prs) {
+              const { data: ref } = await github.rest.git.getRef({ ...context.repo, ref: `pull/${pr.number}/merge` });
+              const { data: commit } = await github.rest.git.getCommit({ ...context.repo, commit_sha: ref.object.sha });
+              // The PR may have a newer push than the commit under judgment
+              if (commit.parents[1]?.sha === run.head_sha) {
+                core.setOutput('sha', commit.sha);
+                break;
+              }
+            }
+
+      # Data only: sparse image folders, nothing executed, no token persisted. A changed gold is a binary
+      # diff reviewed with the PR. Falls back to the golds of the default branch on failure.
+      - name: Check out the gold images of the merge commit
         id: pr-golds
+        if: steps.pr-merge.outputs.sha != ''
         continue-on-error: true
         uses: actions/checkout@v7
         with:
-          repository: ${{ github.event.workflow_run.head_repository.full_name }}
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ steps.pr-merge.outputs.sha }}
           path: pr-golds
           persist-credentials: false
           allow-unsafe-pr-checkout: true   # images only, nothing from it is executed
@@ -102,8 +127,6 @@ jobs:
           STRIDE_VISION_USAGE_FILE: ${{ runner.temp }}/vision-usage.tsv
           DOTNET_NUGET_SIGNATURE_VERIFICATION: "false"
           # Event data through the environment, never spliced into the script
-          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: |
@@ -116,15 +139,14 @@ jobs:
           : > "$failures"
           echo "failures=$failures" >> "$GITHUB_OUTPUT"
 
-          # Golds from the PR when its checkout succeeded, else the base ones. The summary links to the ones used.
+          # The summary links to the golds used
           if [ "${{ steps.pr-golds.outcome }}" = "success" ]; then
             golds="pr-golds"
-            golds_url="https://github.com/$HEAD_REPO/blob/$HEAD_SHA"
           else
-            echo "::warning::PR gold checkout failed; judging against the base golds"
+            echo "::warning::No golds from the PR's merge commit; judging against those of the default branch"
             golds="."
-            golds_url="https://github.com/$GITHUB_REPOSITORY/blob/$(git rev-parse HEAD)"
           fi
+          golds_url="https://github.com/$GITHUB_REPOSITORY/blob/$(git -C "$golds" rev-parse HEAD)"
           report=(--summary "$GITHUB_STEP_SUMMARY" --failures "$failures")
 
           # Enduser sample captures → committed sample fixtures as gold (gameplay vision prompt).
@@ -141,8 +163,8 @@ jobs:
 
           # Editor captures → per-DPI editor baselines (the capture dir name encodes the DPI bucket,
           # e.g. ui-test-out-dpi100 → tests/editor/Stride.Editor.Wpf.Tests/baselines/dpi100). Uses the editor vision prompt.
-          # PRs branched before the editor tests moved have them in tests/editor/Stride.Editor.Tests/baselines
-          # (before the Wpf rename) or tests/editor/baselines.
+          # An older base branch has them in tests/editor/Stride.Editor.Tests/baselines or tests/editor/baselines
+          # (master-4.4).
           editor_baselines=tests/editor/Stride.Editor.Wpf.Tests/baselines
           [ -d "$golds/$editor_baselines" ] || editor_baselines=tests/editor/Stride.Editor.Tests/baselines
           [ -d "$golds/$editor_baselines" ] || editor_baselines=tests/editor/baselines

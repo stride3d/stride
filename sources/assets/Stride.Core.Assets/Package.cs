@@ -3,6 +3,7 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Text;
 using Stride.Core.Assets.Analysis;
 using Stride.Core.Assets.Diagnostics;
 using Stride.Core.Assets.Templates;
@@ -14,6 +15,7 @@ using Stride.Core.IO;
 using Stride.Core.Reflection;
 using Stride.Core.Serialization;
 using Stride.Core.Yaml;
+using Stride.Core.Yaml.Serialization;
 
 namespace Stride.Core.Assets;
 
@@ -693,8 +695,9 @@ public sealed partial class Package : IFileSynchronizable, IAssetFinder
             var context = new AssetMigrationContext(null, null, filePath, log);
             AssetMigration.MigrateAssetIfNeeded(context, packageFile, "Assets");
 
-            var loadResult = packageFile.AssetContent is not null
-                ? AssetFileSerializer.Load<Package>(new MemoryStream(packageFile.AssetContent), filePath, log)
+            var content = RemoveUnknownCompanionKinds(packageFile.AssetContent ?? File.ReadAllBytes(filePath), filePath, log) ?? packageFile.AssetContent;
+            var loadResult = content is not null
+                ? AssetFileSerializer.Load<Package>(new MemoryStream(content), filePath, log)
                 : AssetFileSerializer.Load<Package>(filePath, log);
             var package = loadResult.Asset;
             package.FullPath = packageFile.FilePath;
@@ -715,6 +718,43 @@ public sealed partial class Package : IFileSynchronizable, IAssetFinder
             throw new InvalidOperationException($"Error while pre-loading package [{filePath}]", ex);
         }
     }
+
+    // A newer version of Stride can declare companions of a kind that this one does not have. Such a companion is left out,
+    // so the rest of the package loads. Returns the content without them, or null when there is nothing to leave out.
+    private static byte[]? RemoveUnknownCompanionKinds(byte[] content, string filePath, ILogger log)
+    {
+        using var reader = new StreamReader(new MemoryStream(content));
+        var text = reader.ReadToEnd();
+        if (!text.Contains(nameof(CompanionPackages), StringComparison.Ordinal))
+            return null;
+
+        var yaml = new YamlStream();
+        yaml.Load(new StringReader(text));
+        if (yaml.Documents.Count == 0 || GetYamlChild(yaml.Documents[0].RootNode, nameof(CompanionPackages)) is not YamlSequenceNode companions)
+            return null;
+
+        var removed = false;
+        for (var i = companions.Children.Count - 1; i >= 0; i--)
+        {
+            var kind = (GetYamlChild(companions.Children[i], nameof(CompanionPackage.Kind)) as YamlScalarNode)?.Value;
+            if (kind is null || Enum.GetNames<PackageKind>().Contains(kind, StringComparer.OrdinalIgnoreCase))
+                continue;
+
+            var name = (GetYamlChild(companions.Children[i], nameof(CompanionPackage.Name)) as YamlScalarNode)?.Value;
+            log.Warning($"Companion package [{name}] of package [{filePath}] is of kind [{kind}], which this version of Stride does not know. It is left out.");
+            companions.Children.RemoveAt(i);
+            removed = true;
+        }
+        if (!removed)
+            return null;
+
+        var writer = new StringWriter();
+        yaml.Save(writer, isLastDocumentEndImplicit: true);
+        return Encoding.UTF8.GetBytes(writer.ToString());
+    }
+
+    private static YamlNode? GetYamlChild(YamlNode node, string key)
+        => (node as YamlMappingNode)?.Children.FirstOrDefault(child => child.Key is YamlScalarNode name && name.Value == key).Value;
 
     // Fallback version for a package with none authored: a dev-source package's PackageVersion is
     // computed in a build target (empty at static eval), so use StrideVersion for packages inside

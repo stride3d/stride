@@ -95,7 +95,7 @@ public class TestRadiancePrefilteringGgxFaceContinuity : GraphicTestGameBase
 
     private static double[,] ReadLuminance(Texture texture, CommandList commandList, int face)
     {
-        var data = texture.GetData<byte>(commandList, face, 0);
+        var data = texture.ReadBack<byte>(commandList, face, 0).Wait();
         var result = new double[OutputSize, OutputSize];
         for (var y = 0; y < OutputSize; y++)
         {

@@ -67,6 +67,7 @@ Commands:
   Stride.Edit.PreviousSelection []
   Stride.Edit.NextSelection []
   Stride.Project.AddDependency []
+  Stride.Project.AddAssetPack []
   Stride.Project.OpenInIDE []
   Stride.Asset.ToggleRoot []
   Stride.Asset.CopyUrl []

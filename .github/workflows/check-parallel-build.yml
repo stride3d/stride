@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/check-parallel-build.yml'
+      - '.github/actions/lfs-pull/**'
+      - '.github/actions/runner-folders/**'
       - 'build/tools/ParallelBuildAuditor/**'
       - 'Stride.slnx'
       - 'sources/tools/Stride.VisualStudio.slnx'

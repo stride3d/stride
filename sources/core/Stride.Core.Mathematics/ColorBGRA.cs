@@ -4,6 +4,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Numerics;
 
 namespace Stride.Core.Mathematics;
 
@@ -430,38 +431,10 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, ISpanFormattable
     /// </summary>
     /// <param name="left">The first color to add.</param>
     /// <param name="right">The second color to add.</param>
-    /// <param name="result">When the method completes, completes the sum of the two colors.</param>
-    public static void Add(ref readonly ColorBGRA left, ref readonly ColorBGRA right, out ColorBGRA result)
-    {
-        result.A = (byte)(left.A + right.A);
-        result.R = (byte)(left.R + right.R);
-        result.G = (byte)(left.G + right.G);
-        result.B = (byte)(left.B + right.B);
-    }
-
-    /// <summary>
-    /// Adds two colors.
-    /// </summary>
-    /// <param name="left">The first color to add.</param>
-    /// <param name="right">The second color to add.</param>
     /// <returns>The sum of the two colors.</returns>
     public static ColorBGRA Add(ColorBGRA left, ColorBGRA right)
     {
         return new ColorBGRA((byte)(left.R + right.R), (byte)(left.G + right.G), (byte)(left.B + right.B), (byte)(left.A + right.A));
-    }
-
-    /// <summary>
-    /// Subtracts two colors.
-    /// </summary>
-    /// <param name="left">The first color to subtract.</param>
-    /// <param name="right">The second color to subtract.</param>
-    /// <param name="result">WHen the method completes, contains the difference of the two colors.</param>
-    public static void Subtract(ref readonly ColorBGRA left, ref readonly ColorBGRA right, out ColorBGRA result)
-    {
-        result.A = (byte)(left.A - right.A);
-        result.R = (byte)(left.R - right.R);
-        result.G = (byte)(left.G - right.G);
-        result.B = (byte)(left.B - right.B);
     }
 
     /// <summary>
@@ -480,20 +453,6 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, ISpanFormattable
     /// </summary>
     /// <param name="left">The first color to modulate.</param>
     /// <param name="right">The second color to modulate.</param>
-    /// <param name="result">When the method completes, contains the modulated color.</param>
-    public static void Modulate(ref readonly ColorBGRA left, ref readonly ColorBGRA right, out ColorBGRA result)
-    {
-        result.A = (byte)(left.A * right.A / 255);
-        result.R = (byte)(left.R * right.R / 255);
-        result.G = (byte)(left.G * right.G / 255);
-        result.B = (byte)(left.B * right.B / 255);
-    }
-
-    /// <summary>
-    /// Modulates two colors.
-    /// </summary>
-    /// <param name="left">The first color to modulate.</param>
-    /// <param name="right">The second color to modulate.</param>
     /// <returns>The modulated color.</returns>
     public static ColorBGRA Modulate(ColorBGRA left, ColorBGRA right)
     {
@@ -505,37 +464,10 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, ISpanFormattable
     /// </summary>
     /// <param name="value">The color to scale.</param>
     /// <param name="scale">The amount by which to scale.</param>
-    /// <param name="result">When the method completes, contains the scaled color.</param>
-    public static void Scale(ref readonly ColorBGRA value, float scale, out ColorBGRA result)
-    {
-        result.A = (byte)(value.A * scale);
-        result.R = (byte)(value.R * scale);
-        result.G = (byte)(value.G * scale);
-        result.B = (byte)(value.B * scale);
-    }
-
-    /// <summary>
-    /// Scales a color.
-    /// </summary>
-    /// <param name="value">The color to scale.</param>
-    /// <param name="scale">The amount by which to scale.</param>
     /// <returns>The scaled color.</returns>
     public static ColorBGRA Scale(ColorBGRA value, float scale)
     {
         return new ColorBGRA((byte)(value.R * scale), (byte)(value.G * scale), (byte)(value.B * scale), (byte)(value.A * scale));
-    }
-
-    /// <summary>
-    /// Negates a color.
-    /// </summary>
-    /// <param name="value">The color to negate.</param>
-    /// <param name="result">When the method completes, contains the negated color.</param>
-    public static void Negate(ref readonly ColorBGRA value, out ColorBGRA result)
-    {
-        result.A = (byte)(255 - value.A);
-        result.R = (byte)(255 - value.R);
-        result.G = (byte)(255 - value.G);
-        result.B = (byte)(255 - value.B);
     }
 
     /// <summary>
@@ -554,8 +486,8 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, ISpanFormattable
     /// <param name="value">The value to clamp.</param>
     /// <param name="min">The minimum value.</param>
     /// <param name="max">The maximum value.</param>
-    /// <param name="result">When the method completes, contains the clamped value.</param>
-    public static void Clamp(ref readonly ColorBGRA value, ref readonly ColorBGRA min, ref readonly ColorBGRA max, out ColorBGRA result)
+    /// <returns>The clamped value.</returns>
+    public static ColorBGRA Clamp(ColorBGRA value, ColorBGRA min, ColorBGRA max)
     {
         byte alpha = value.A;
         alpha = (alpha > max.A) ? max.A : alpha;
@@ -573,38 +505,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, ISpanFormattable
         blue = (blue > max.B) ? max.B : blue;
         blue = (blue < min.B) ? min.B : blue;
 
-        result = new ColorBGRA(red, green, blue, alpha);
-    }
-
-    /// <summary>
-    /// Restricts a value to be within a specified range.
-    /// </summary>
-    /// <param name="value">The value to clamp.</param>
-    /// <param name="min">The minimum value.</param>
-    /// <param name="max">The maximum value.</param>
-    /// <returns>The clamped value.</returns>
-    public static ColorBGRA Clamp(ColorBGRA value, ColorBGRA min, ColorBGRA max)
-    {
-        Clamp(ref value, ref min, ref max, out var result);
-        return result;
-    }
-
-    /// <summary>
-    /// Performs a linear interpolation between two colors.
-    /// </summary>
-    /// <param name="start">Start color.</param>
-    /// <param name="end">End color.</param>
-    /// <param name="amount">Value between 0 and 1 indicating the weight of <paramref name="end"/>.</param>
-    /// <param name="result">When the method completes, contains the linear interpolation of the two colors.</param>
-    /// <remarks>
-    /// Passing <paramref name="amount"/> a value of 0 will cause <paramref name="start"/> to be returned; a value of 1 will cause <paramref name="end"/> to be returned.
-    /// </remarks>
-    public static void Lerp(ref readonly ColorBGRA start, ref readonly ColorBGRA end, float amount, out ColorBGRA result)
-    {
-        result.B = MathUtil.Lerp(start.B, end.B, amount);
-        result.G = MathUtil.Lerp(start.G, end.G, amount);
-        result.R = MathUtil.Lerp(start.R, end.R, amount);
-        result.A = MathUtil.Lerp(start.A, end.A, amount);
+        return new ColorBGRA(red, green, blue, alpha);
     }
 
     /// <summary>
@@ -619,21 +520,11 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, ISpanFormattable
     /// </remarks>
     public static ColorBGRA Lerp(ColorBGRA start, ColorBGRA end, float amount)
     {
-        Lerp(ref start, ref end, amount, out var result);
-        return result;
-    }
-
-    /// <summary>
-    /// Performs a cubic interpolation between two colors.
-    /// </summary>
-    /// <param name="start">Start color.</param>
-    /// <param name="end">End color.</param>
-    /// <param name="amount">Value between 0 and 1 indicating the weight of <paramref name="end"/>.</param>
-    /// <param name="result">When the method completes, contains the cubic interpolation of the two colors.</param>
-    public static void SmoothStep(ref readonly ColorBGRA start, ref readonly ColorBGRA end, float amount, out ColorBGRA result)
-    {
-        amount = MathUtil.SmoothStep(amount);
-        Lerp(in start, in end, amount, out result);
+        return new ColorBGRA(
+            MathUtil.Lerp(start.R, end.R, amount),
+            MathUtil.Lerp(start.G, end.G, amount),
+            MathUtil.Lerp(start.B, end.B, amount),
+            MathUtil.Lerp(start.A, end.A, amount));
     }
 
     /// <summary>
@@ -645,22 +536,8 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, ISpanFormattable
     /// <returns>The cubic interpolation of the two colors.</returns>
     public static ColorBGRA SmoothStep(ColorBGRA start, ColorBGRA end, float amount)
     {
-        SmoothStep(ref start, ref end, amount, out var result);
-        return result;
-    }
-
-    /// <summary>
-    /// Returns a color containing the smallest components of the specified colorss.
-    /// </summary>
-    /// <param name="left">The first source color.</param>
-    /// <param name="right">The second source color.</param>
-    /// <param name="result">When the method completes, contains an new color composed of the largest components of the source colorss.</param>
-    public static void Max(ref readonly ColorBGRA left, ref readonly ColorBGRA right, out ColorBGRA result)
-    {
-        result.A = (left.A > right.A) ? left.A : right.A;
-        result.R = (left.R > right.R) ? left.R : right.R;
-        result.G = (left.G > right.G) ? left.G : right.G;
-        result.B = (left.B > right.B) ? left.B : right.B;
+        amount = MathUtil.SmoothStep(amount);
+        return Lerp(start, end, amount);
     }
 
     /// <summary>
@@ -671,22 +548,11 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, ISpanFormattable
     /// <returns>A color containing the largest components of the source colors.</returns>
     public static ColorBGRA Max(ColorBGRA left, ColorBGRA right)
     {
-        Max(ref left, ref right, out var result);
-        return result;
-    }
-
-    /// <summary>
-    /// Returns a color containing the smallest components of the specified colors.
-    /// </summary>
-    /// <param name="left">The first source color.</param>
-    /// <param name="right">The second source color.</param>
-    /// <param name="result">When the method completes, contains an new color composed of the smallest components of the source colors.</param>
-    public static void Min(ref readonly ColorBGRA left, ref readonly ColorBGRA right, out ColorBGRA result)
-    {
-        result.A = (left.A < right.A) ? left.A : right.A;
-        result.R = (left.R < right.R) ? left.R : right.R;
-        result.G = (left.G < right.G) ? left.G : right.G;
-        result.B = (left.B < right.B) ? left.B : right.B;
+        return new ColorBGRA(
+            (left.R > right.R) ? left.R : right.R,
+            (left.G > right.G) ? left.G : right.G,
+            (left.B > right.B) ? left.B : right.B,
+            (left.A > right.A) ? left.A : right.A);
     }
 
     /// <summary>
@@ -697,22 +563,11 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, ISpanFormattable
     /// <returns>A color containing the smallest components of the source colors.</returns>
     public static ColorBGRA Min(ColorBGRA left, ColorBGRA right)
     {
-        Min(ref left, ref right, out var result);
-        return result;
-    }
-
-    /// <summary>
-    /// Adjusts the contrast of a color.
-    /// </summary>
-    /// <param name="value">The color whose contrast is to be adjusted.</param>
-    /// <param name="contrast">The amount by which to adjust the contrast.</param>
-    /// <param name="result">When the method completes, contains the adjusted color.</param>
-    public static void AdjustContrast(ref readonly ColorBGRA value, float contrast, out ColorBGRA result)
-    {
-        result.A = value.A;
-        result.R = ToByte(0.5f + (contrast * ((value.R / 255.0f) - 0.5f)));
-        result.G = ToByte(0.5f + (contrast * ((value.G / 255.0f) - 0.5f)));
-        result.B = ToByte(0.5f + (contrast * ((value.B / 255.0f) - 0.5f)));
+        return new ColorBGRA(
+            (left.R < right.R) ? left.R : right.R,
+            (left.G < right.G) ? left.G : right.G,
+            (left.B < right.B) ? left.B : right.B,
+            (left.A < right.A) ? left.A : right.A);
     }
 
     /// <summary>
@@ -728,22 +583,6 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, ISpanFormattable
             ToByte(0.5f + (contrast * ((value.G / 255.0f) - 0.5f))),
             ToByte(0.5f + (contrast * ((value.B / 255.0f) - 0.5f))),
             value.A);
-    }
-
-    /// <summary>
-    /// Adjusts the saturation of a color.
-    /// </summary>
-    /// <param name="value">The color whose saturation is to be adjusted.</param>
-    /// <param name="saturation">The amount by which to adjust the saturation.</param>
-    /// <param name="result">When the method completes, contains the adjusted color.</param>
-    public static void AdjustSaturation(ref readonly ColorBGRA value, float saturation, out ColorBGRA result)
-    {
-        float grey = (value.R / 255.0f * 0.2125f) + (value.G / 255.0f * 0.7154f) + (value.B / 255.0f * 0.0721f);
-
-        result.A = value.A;
-        result.R = ToByte(grey + (saturation * ((value.R / 255.0f) - grey)));
-        result.G = ToByte(grey + (saturation * ((value.G / 255.0f) - grey)));
-        result.B = ToByte(grey + (saturation * ((value.B / 255.0f) - grey)));
     }
 
     /// <summary>

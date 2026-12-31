@@ -3,6 +3,7 @@
 
 using Microsoft.TemplateEngine.Abstractions;
 using Stride.Assets.Editor.Templates;
+using Stride.Assets.Templates;
 using Stride.Assets.Editor.Tests.Helpers;
 using Stride.Core;
 using Stride.Core.Assets.Editor.Tests.Helpers;
@@ -169,6 +170,56 @@ public sealed class DotNetNewTemplateParametersViewModelTests
         viewModel.AssetPacks[0].IsChecked = true;
         Assert.Equal(["Stride.AssetPack.Materials"], viewModel.SelectedAssetPackIdentities);
         Assert.Equal(["Stride.AssetPack.Materials"], viewModel.GetResult().AssetPackIdentities);
+    }
+
+    [Fact]
+    public void APackShowsWhatItAdds()
+    {
+        var tiles = new AssetPackViewModel(new FakeTemplateInfo("Acme.Tiles", "Town tiles")
+        {
+            TagsCollection = new Dictionary<string, string> { ["type"] = "item", ["stride-requires"] = "Acme.Plugin/0.1.0" },
+        });
+        Assert.Equal([new AssetPackRequirement("Acme.Plugin", "0.1.0")], tiles.Requirements);
+        Assert.Equal("adds Acme.Plugin 0.1.0", tiles.RequirementsNote);
+
+        var rocks = new AssetPackViewModel(new FakeTemplateInfo("Acme.Rocks", "Rocks") { TagsCollection = new Dictionary<string, string> { ["type"] = "item" } });
+        Assert.Empty(rocks.Requirements);
+        Assert.Null(rocks.RequirementsNote);
+    }
+
+    [Fact]
+    public void ThePacksOfAThirdPartyPackageComeAfterStridesUnderTheNameOfTheirPackage()
+    {
+        ITemplateInfo[] packs =
+        [
+            new FakeTemplateInfo("Zeta.Pack", "Zeta pack"),
+            new FakeTemplateInfo("Stride.AssetPack.Particles", "Particles pack"),
+            new FakeTemplateInfo("Alpha.Pack.B", "B pack"),
+            new FakeTemplateInfo("Alpha.Pack.A", "A pack"),
+            new FakeTemplateInfo("Stride.AssetPack.Materials", "Materials pack"),
+        ];
+        string? PackageOf(ITemplateInfo pack)
+            => pack.Identity.StartsWith("Zeta", StringComparison.Ordinal) ? "Zeta.Templates"
+                : pack.Identity.StartsWith("Alpha", StringComparison.Ordinal) ? "alpha.Templates"
+                : null;
+
+        var viewModel = new DotNetNewTemplateParametersViewModel(Services, NewGameTemplate(), Task.FromResult<IReadOnlyList<ITemplateInfo>>(packs), PackageOf);
+
+        // Stride's group first, with no header; then one group per package, by id
+        Assert.Equal(["", "alpha.Templates", "Zeta.Templates"], viewModel.AssetPackGroups.Select(group => group.Header));
+        Assert.Equal([false, true, true], viewModel.AssetPackGroups.Select(group => group.HasHeader));
+        Assert.Equal(["Materials pack", "Particles pack"], viewModel.AssetPackGroups[0].Packs.Select(pack => pack.Name));
+        Assert.Equal(["A pack", "B pack"], viewModel.AssetPackGroups[1].Packs.Select(pack => pack.Name));
+        Assert.Equal(["Zeta pack"], viewModel.AssetPackGroups[2].Packs.Select(pack => pack.Name));
+        // The flat list, which WPF shows, has the same order
+        Assert.Equal(["Materials pack", "Particles pack", "A pack", "B pack", "Zeta pack"], viewModel.AssetPacks.Select(pack => pack.Name));
+        Assert.Equal("Zeta.Templates", viewModel.AssetPacks[4].PackageId);
+        Assert.Null(viewModel.AssetPacks[0].PackageId);
+
+        // One view model per pack: ticking it in a group ticks it in the flat list
+        viewModel.AssetPackGroups[2].Packs[0].IsChecked = true;
+        Assert.True(viewModel.AssetPacks[4].IsChecked);
+        Assert.Equal(["Zeta.Pack"], viewModel.SelectedAssetPackIdentities);
     }
 
     [Fact]

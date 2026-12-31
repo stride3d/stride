@@ -1,0 +1,188 @@
+name: Test GameStudio Avalonia (Screenshots)
+
+# Runs the Avalonia Game Studio through a few scenarios, headless (no window system) except for one, and compares pictures of
+# its windows with one set of baselines, taken on Windows (tests/editor/Stride.Editor.Avalonia.ScreenshotTests).
+# test-gamestudio-screenshots.yml does the same for the WPF Game Studio.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build-type:
+        description: Build
+        default: Debug
+        type: choice
+        options:
+          - Debug
+          - Release
+      macos:
+        description: Run on macOS too
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      # A newer .NET SDK to build and run on (test-next-sdk.yml), see the use-sdk action
+      sdk:
+        default: ''
+        type: string
+      build-type:
+        default: Debug
+        type: string
+
+concurrency:
+  # A manual run never cancels or queues behind another one
+  group: test-gamestudio-avalonia-screenshots-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.sha }}${{ inputs.sdk && format('-sdk-{0}', inputs.sdk) || '' }}
+  cancel-in-progress: true
+
+jobs:
+  Run:
+    name: ${{ matrix.platform }} (Editor Avalonia, ${{ matrix.graphics-api }}, ${{ inputs.build-type || 'Debug' }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # No macOS on a newer .NET SDK, which needs the workloads of that SDK
+        include: >-
+          ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.macos) && !inputs.sdk && '[
+            {"os":"windows-2025-vs2026","platform":"Windows","graphics-api":"Direct3D11"},
+            {"os":"windows-2025-vs2026","platform":"Windows","graphics-api":"Direct3D12"},
+            {"os":"windows-2025-vs2026","platform":"Windows","graphics-api":"Vulkan"},
+            {"os":"ubuntu-24.04","platform":"Linux","graphics-api":"Vulkan"},
+            {"os":"macos-26","platform":"macOS","graphics-api":"Vulkan"}
+          ]' || '[
+            {"os":"windows-2025-vs2026","platform":"Windows","graphics-api":"Direct3D11"},
+            {"os":"windows-2025-vs2026","platform":"Windows","graphics-api":"Direct3D12"},
+            {"os":"windows-2025-vs2026","platform":"Windows","graphics-api":"Vulkan"},
+            {"os":"ubuntu-24.04","platform":"Linux","graphics-api":"Vulkan"}
+          ]') }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Read by GraphicsApiSelector when Game Studio starts
+      STRIDE_GRAPHICS_API: ${{ matrix.graphics-api }}
+      # A fresh checkout only builds Direct3D11 on Windows: build the other API next to it, as the games stay on Direct3D11
+      StrideGraphicsApis: ${{ matrix.platform == 'Windows' && matrix.graphics-api != 'Direct3D11' && format('Direct3D11;{0}', matrix.graphics-api) || '' }}
+      # Stride.NuGetResolver re-verifies packages per synthetic project (unlike dotnet restore),
+      # tripping on legacy BCL packages whose timestamping CAs have expired.
+      DOTNET_NUGET_SIGNATURE_VERIFICATION: "false"
+      STRIDE_CRASH_DIR: ${{ github.workspace }}/TestResults/crash-reports
+    steps:
+      # Bootstrap .github so the local composite action below is resolvable pre-checkout.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+      # With the samples: the New Game template is made from samples/NewGame
+      - uses: ./.github/actions/stride-checkout
+        with:
+          ref: ${{ github.ref }}
+      - uses: ./.github/actions/runner-folders
+      - uses: ./.github/actions/use-sdk
+        with:
+          sdk: ${{ inputs.sdk }}
+      - uses: ./.github/actions/unpublished-packages
+
+      - name: Install build dependencies (Linux)
+        if: runner.os == 'Linux'
+        # The Ubuntu mirrors sometimes hang: stop well before the job's limit (a slow mirror takes up to 7 min).
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update
+          # libva: the asset compiler's ffmpeg (sound and video assets)
+          sudo apt-get install -y libva2 libva-drm2 libva-x11-2
+
+      # The engine projects also have a net10.0-macos framework there
+      - name: Install the macOS workload
+        if: runner.os == 'macOS'
+        uses: ./.github/actions/stride-workload
+        with:
+          workloads: macos
+
+      # Game Studio finds the packages it loads (plugins, templates) through the user NuGet config, not the one of the workspace
+      - name: Register bin/packages with user NuGet config
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then config="$(cygpath "$APPDATA")/NuGet/NuGet.Config"; feed='${{ github.workspace }}\bin\packages'
+          else config="$HOME/.nuget/NuGet/NuGet.Config"; feed='${{ github.workspace }}/bin/packages'; fi
+          mkdir -p "$(dirname "$config")"
+          [ -f "$config" ] || cat > "$config" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
+            </packageSources>
+          </configuration>
+          EOF
+          dotnet nuget add source "$feed" --name stride-local --configfile "$config"
+
+      - name: Set up Lavapipe (Linux)
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/setup-lavapipe-linux
+
+      # No GPU on the runner: Lavapipe
+      - name: Set up Vulkan (Windows)
+        if: runner.os == 'Windows' && matrix.graphics-api == 'Vulkan'
+        uses: ./.github/actions/setup-vulkan-windows
+
+      # RealWindow opens a window of 1920x1080, larger than the default display of the runner
+      - name: Set display resolution (Windows)
+        if: runner.os == 'Windows' && matrix.graphics-api == 'Direct3D11'
+        uses: ./.github/actions/set-display-resolution-vdd
+        with:
+          width: '3840'
+          height: '2160'
+
+      # StrideTemplatesPackMode: the templates of the games without the assets that nothing uses, as in a release
+      - name: Build
+        run: |
+          dotnet build tests/editor/Stride.Editor.Avalonia.ScreenshotTests/Stride.Editor.Avalonia.ScreenshotTests.csproj \
+            -nr:false -v:m -p:WarningLevel=0 \
+            -p:StrideTemplatesPackMode=preprocessed \
+            -p:StridePlatforms=${{ matrix.platform }} \
+            -p:Configuration=${{ inputs.build-type || 'Debug' }}
+
+      - name: Test
+        id: test
+        # No real window on the other APIs of Windows, where Avalonia only shares the frames of Direct3D 11, nor on macOS,
+        # where the screen of the runner is too small for it
+        run: |
+          dotnet test tests/editor/Stride.Editor.Avalonia.ScreenshotTests/Stride.Editor.Avalonia.ScreenshotTests.csproj \
+            --no-build \
+            --filter "${{ matrix.graphics-api != 'Direct3D11' && matrix.platform != 'Linux' && 'DisplayName!~RealWindow' || 'DisplayName~ScreenshotTests' }}" \
+            --logger "trx;LogFileName=editor-avalonia-screenshots.trx" \
+            --results-directory TestResults \
+            -p:StridePlatforms=${{ matrix.platform }} \
+            -p:Configuration=${{ inputs.build-type || 'Debug' }}
+
+      - name: Publish test report
+        if: always()
+        uses: phoenix-actions/test-reporting@v16
+        with:
+          name: Editor Avalonia screenshots (${{ matrix.platform }}, ${{ matrix.graphics-api }})
+          path: TestResults/*.trx
+          reporter: dotnet-trx
+          output-to: step-summary
+
+      - name: Failed tests
+        if: failure() && steps.test.outcome == 'failure'
+        shell: pwsh
+        run: ./.github/scripts/show-failed-tests.ps1
+
+      # Not named screenshots-*: the vision gate downloads those, for the suites whose pictures it judges
+      - name: Upload pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: editor-avalonia-pictures-${{ matrix.platform }}-${{ matrix.graphics-api }}
+          path: |
+            bin/editor-tests/avalonia/*/screenshots/*.png
+            bin/editor-tests/avalonia/*/new-baselines/*.png
+            bin/editor-tests/avalonia/*/failed-*.png
+          if-no-files-found: warn
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-editor-avalonia-screenshots-${{ matrix.platform }}-${{ matrix.graphics-api }}
+          path: TestResults/
+          if-no-files-found: ignore

@@ -8,6 +8,7 @@ using Stride.Core.Diagnostics;
 using Stride.Core.Mathematics;
 using Stride.Editor.Resources;
 using Stride.Graphics;
+using System.Numerics;
 
 namespace Stride.Editor.Thumbnails
 {
@@ -20,7 +21,6 @@ namespace Stride.Editor.Thumbnails
         private static SpriteBatch staticSpriteBatch;
 
         private static Texture staticRenderTarget;
-        private static Texture staticRenderTargetStaging;
 
         private static Texture errorTexture;
         private static Texture warningTexture;
@@ -29,7 +29,6 @@ namespace Stride.Editor.Thumbnails
         public GraphicsContext GraphicsContext;
         public SpriteBatch SpriteBatch;
         public Texture RenderTarget;
-        public Texture RenderTargetStaging;
 
         bool lockWasTaken;
 
@@ -68,18 +67,20 @@ namespace Stride.Editor.Thumbnails
             // Create render target of appropriate size (we expect it to always be the same, otherwise this might need some improvement)
             if (staticRenderTarget == null || (staticRenderTarget.Width != width || staticRenderTarget.Height != height || staticRenderTarget.Format != format))
             {
-                if (staticRenderTarget != null)
-                {
-                    staticRenderTarget.Dispose();
-                    staticRenderTargetStaging.Dispose();
-                }
-
+                staticRenderTarget?.Dispose();
                 staticRenderTarget = Texture.New2D(staticGraphicsDevice, width, height, format, TextureFlags.RenderTarget);
-                staticRenderTargetStaging = staticRenderTarget.ToStaging();
             }
 
             RenderTarget = staticRenderTarget;
-            RenderTargetStaging = staticRenderTargetStaging;
+        }
+
+        /// <summary>
+        /// Reads the render target back into CPU memory, row after row without padding.
+        /// </summary>
+        /// <param name="destination">Receives the texels of the render target.</param>
+        public void ReadRenderTarget(Span<byte> destination)
+        {
+            RenderTarget.ReadBack<byte>(GraphicsContext.CommandList).Wait(destination);
         }
 
         /// <summary>
@@ -109,7 +110,7 @@ namespace Stride.Editor.Thumbnails
                 }
 
                 // Read back result to image
-                thumbnailBuilderHelper.RenderTarget.GetData(thumbnailBuilderHelper.GraphicsContext.CommandList, thumbnailBuilderHelper.RenderTargetStaging, new Span<byte>((void*)thumbnailImage.PixelBuffer[0].DataPointer, thumbnailImage.PixelBuffer[0].BufferStride));
+                thumbnailBuilderHelper.ReadRenderTarget(new Span<byte>((void*)thumbnailImage.PixelBuffer[0].DataPointer, thumbnailImage.PixelBuffer[0].BufferStride));
                 thumbnailImage.Description.Format = thumbnailBuilderHelper.RenderTarget.Format; // In case channels are swapped
             }
         }
@@ -124,7 +125,7 @@ namespace Stride.Editor.Thumbnails
                 }
 
                 // Read back result to image
-                RenderTarget.GetData(GraphicsContext.CommandList, RenderTargetStaging, new Span<byte>((void*)image.PixelBuffer[0].DataPointer, image.PixelBuffer[0].BufferStride));
+                ReadRenderTarget(new Span<byte>((void*)image.PixelBuffer[0].DataPointer, image.PixelBuffer[0].BufferStride));
                 image.Description.Format = RenderTarget.Format; // In case channels are swapped
             }
         }

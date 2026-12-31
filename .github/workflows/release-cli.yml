@@ -3,7 +3,7 @@ name: Release CLI
 # Builds and (optionally) signs and deploys the Stride CLI dotnet tool (Stride.Cli) to NuGet.org.
 #
 # Versioned independently of the engine: the SemVer in sources/launcher/Stride.Cli/Stride.Cli.csproj
-# is the source of truth - bump <Version> by hand before a stable release. A deploy pushes to
+# is the source of truth - bump <VersionPrefix> by hand before a stable release. A deploy pushes to
 # NuGet.org, tags cli/<version> at the built commit, and publishes the GitHub Release. Its notes are a draft release,
 # which the release manager reads before approving Deploy, as for the engine (release.yml).
 
@@ -104,7 +104,7 @@ jobs:
           echo "version=$version" >> $env:GITHUB_OUTPUT
           echo "::notice::CLI package version: $version"
 
-      # Forget-to-bump guard: <Version> is committed and bumped per release. If it wasn't bumped, its
+      # Forget-to-bump guard: <VersionPrefix> is committed and bumped per release. If it wasn't bumped, its
       # cli/<version> tag already exists on a previously-released commit, so fail rather than re-publish.
       - name: Guard against re-publishing an existing version
         if: ${{ inputs.deploy }}
@@ -112,7 +112,7 @@ jobs:
         run: |
           TAG="cli/${{ steps.version.outputs.version }}"
           if git rev-parse "$TAG" >/dev/null 2>&1 && [ -z "$(git tag --points-at HEAD --list "$TAG")" ]; then
-            echo "::error::CLI version ${{ steps.version.outputs.version }} is already released (tag $TAG on another commit). Bump <Version> in Stride.Cli.csproj."
+            echo "::error::CLI version ${{ steps.version.outputs.version }} is already released (tag $TAG on another commit). Bump <VersionPrefix> in Stride.Cli.csproj."
             exit 1
           fi
 

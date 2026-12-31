@@ -7,6 +7,7 @@ using Stride.Core;
 using Stride.Core.Mathematics;
 using Stride.Core.Reflection;
 using Stride.Core.Presentation.Core;
+using Stride.Core.Serialization;
 using Stride.Editor.Resources;
 using Stride.Graphics;
 
@@ -36,6 +37,13 @@ namespace Stride.Editor.Thumbnails
             public CustomAssetThumbnailBuildCommand(ThumbnailCompilerContext context, string url, AssetItem assetItem, IAssetFinder assetFinder, ThumbnailCommandParameters description)
                 : base(context, assetItem, assetFinder, url, description)
             {
+            }
+
+            protected override void ComputeParameterHash(BinarySerializationWriter writer)
+            {
+                base.ComputeParameterHash(writer);
+                // The color comes from the code of the asset type, not from the asset
+                writer.Write(((Color)Parameters.Asset.GetType().GetUniqueColor()).ToRgba());
             }
 
             protected override void PreloadAsset()

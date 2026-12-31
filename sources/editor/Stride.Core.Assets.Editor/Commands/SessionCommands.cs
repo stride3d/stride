@@ -47,6 +47,9 @@ public static class SessionCommands
     /// <summary>Project > Add dependency.</summary>
     public const string AddDependencyId = "Stride.Project.AddDependency";
 
+    /// <summary>Project > Add asset pack.</summary>
+    public const string AddAssetPackId = "Stride.Project.AddAssetPack";
+
     /// <summary>Project > Open in IDE.</summary>
     public const string OpenInIdeId = "Stride.Project.OpenInIDE";
 
@@ -99,6 +102,8 @@ public static class SessionCommands
         Wrap(PreviousSelectionId, CommandCategories.Edit, () => Tr._p("Menu", "Previous selection"), "Alt+Left", x => x.PreviousSelectionCommand, "back", "history", "navigate"),
         Wrap(NextSelectionId, CommandCategories.Edit, () => Tr._p("Menu", "Next selection"), "Alt+Right", x => x.NextSelectionCommand, "forward", "history", "navigate"),
         Wrap(AddDependencyId, CommandCategories.Project, () => Tr._p("Menu", "Add dependency..."), null, x => x.AddDependencyCommand, "package", "reference"),
+        // From the Project menu, the window chooses the package; from the solution explorer, it is the one the menu opened on
+        WrapWith(AddAssetPackId, CommandCategories.Project, () => Tr._p("Menu", "Add asset pack..."), x => x.AddAssetPackCommand, context => context.Location == CommandLocations.SolutionExplorerContext ? context.Selection : null, "pack", "template", "assets"),
         Wrap(OpenInIdeId, CommandCategories.Project, () => Tr._p("Menu", "Open in IDE"), null, x => x.OpenInIDECommand, "code", "visual studio", "rider", "solution"),
         // The context menus of the asset view and the solution explorer
         new CommandDescriptor

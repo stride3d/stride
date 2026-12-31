@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Platformer2D</RootNamespace>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Stride.Engine" Version="4.5.12-beta" />
+    <PackageReference Include="Stride.Audio" Version="4.5.12-beta" />
+    <PackageReference Include="Stride.Video" Version="4.5.12-beta" />
+    <PackageReference Include="Stride.Physics" Version="4.5.12-beta" />
+    <PackageReference Include="Stride.Navigation" Version="4.5.12-beta" />
+    <PackageReference Include="Stride.Particles" Version="4.5.12-beta" />
+    <PackageReference Include="Stride.UI" Version="4.5.12-beta" />
+    <PackageReference Include="Stride.AssetCompiler" Version="4.5.12-beta" />
+  </ItemGroup>
+</Project>

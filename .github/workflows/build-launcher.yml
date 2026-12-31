@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - '.github/workflows/build-launcher.yml'
+      - '.github/actions/lfs-pull/**'
+      - '.github/actions/runner-folders/**'
+      - '.github/actions/stride-checkout/**'
       - 'sources/assets/Stride.Core.Packages/**'
       - 'sources/core/**'
       - 'sources/crashreport/**'

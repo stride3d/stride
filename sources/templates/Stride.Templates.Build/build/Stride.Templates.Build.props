@@ -1,0 +1,27 @@
+<Project>
+  <!--
+    The general part of a Stride template package project, shared by the engine's template packages and by any project
+    that references Stride.Templates.Build. This file sets what the package is (a content-only template package);
+    Stride.Templates.Build.targets makes its content. A project may set any of these after this file.
+  -->
+
+  <!-- StrideTemplatesBuildVersion: the version of the Stride.Templates.Build package, written next to this file when it
+       is packed. Not there when the engine's own template packages import this file from the source tree. -->
+  <Import Project="$(MSBuildThisFileDirectory)Stride.Templates.Build.Version.props" Condition="Exists('$(MSBuildThisFileDirectory)Stride.Templates.Build.Version.props')" />
+
+  <PropertyGroup>
+    <PackageType>Template</PackageType>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <!-- NU5128: content-only package (no lib/ref assemblies). NU5104: on dev builds the Stride.Core marker
+         dependency is prerelease while the package version may read stable. -->
+    <NoWarn>$(NoWarn);NU5128;NU5104</NoWarn>
+
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+
+    <!-- No code = no symbols. Stop the build (and VS Build Acceleration) from declaring a pdb output
+         that NoTargets never produces, which otherwise fails FUTDC as a missing output every check. -->
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+</Project>

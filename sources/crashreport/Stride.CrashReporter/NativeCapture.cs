@@ -10,9 +10,9 @@ namespace Stride.CrashReporter;
 /// <summary>
 /// The <c>--capture</c> entry. A crashing host's native trigger spawned us with its pid, faulting thread, and the
 /// address of its <c>EXCEPTION_POINTERS</c>, and is frozen on a named event. We write a triage minidump of it from
-/// the outside (carrying the exception record, so the dump has an exception stream), release it, then record a
-/// <see cref="StoredCrash"/> the window can show. Capturing from this healthy process — not the corrupt, dying one
-/// — is what makes the dump reliable. Windows-only; a no-op elsewhere.
+/// the outside (carrying the exception record, so the dump has an exception stream), record a <see cref="StoredCrash"/>
+/// the window can show, then release it. Capturing from this healthy process — not the corrupt, dying one — is what
+/// makes the dump reliable. Windows-only; a no-op elsewhere.
 /// </summary>
 internal static partial class NativeCapture
 {
@@ -25,13 +25,13 @@ internal static partial class NativeCapture
         if (!OperatingSystem.IsWindows())
             return;
 
+        var eventName = GetOption(args, "--event");
         try
         {
             var captureIndex = Array.IndexOf(args, "--capture");
             var processId = int.Parse(args[captureIndex + 1], CultureInfo.InvariantCulture);
             var threadId = uint.Parse(args[captureIndex + 2], CultureInfo.InvariantCulture);
             var exceptionPointers = (IntPtr)(long)ulong.Parse(args[captureIndex + 3], CultureInfo.InvariantCulture);
-            var eventName = GetOption(args, "--event");
 
             // The crashing host's identity travels on our command line (it runs in a different process). Placeholders if absent.
             var context = (
@@ -68,16 +68,18 @@ internal static partial class NativeCapture
                 // callback moves it into place -- a rename, even for a multi-GB full dump.
                 CrashStore.OpenRun(runDirectory).Add(crash, destination => dumpKept && TryMoveDump(dumpPath, destination));
             }
-
+        }
+        catch (Exception)
+        {
+            // Best effort: a capture failure must not stop the window from opening.
+        }
+        finally
+        {
             // Release the frozen host only once the dump AND the report are on disk, so a consumer that inspects
             // the run the moment the host exits sees a complete capture. The host is already dying, so the extra
             // freeze — a dump parse, a stack walk, and a small write — is harmless. Signal even on failure, so it
             // isn't left frozen.
             SignalEvent(eventName);
-        }
-        catch (Exception)
-        {
-            // Best effort: a capture failure must not stop the window from opening.
         }
     }
 

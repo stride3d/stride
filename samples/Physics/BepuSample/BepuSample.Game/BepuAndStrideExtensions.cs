@@ -3,12 +3,13 @@
 
 using Stride.Core.Mathematics;
 using Stride.Engine;
+using System.Numerics;
 
 namespace BepuSample.Game
 {
     internal static class BepuAndStrideExtensions
     {
-        public static Vector3 GetWorldPos(this TransformComponent tr) => tr.WorldMatrix.TranslationVector;
+        public static Vector3 GetWorldPos(this TransformComponent tr) => tr.WorldMatrix.Translation;
 
         public static Quaternion GetWorldRot(this TransformComponent tr)
         {

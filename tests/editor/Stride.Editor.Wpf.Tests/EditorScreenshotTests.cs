@@ -140,7 +140,7 @@ public class EditorScreenshotTests
             "Windows Graphics Capture needs a visible interactive desktop and fails on a hidden one (0x8007139F in CreateCaptureSession): " +
             "run these tests on a visible desktop. The sandbox kit (build/tools/sandbox) can't run them yet.");
 
-        Assert.True(proc.ExitCode == 0, $"{fixtureName} exit={proc.ExitCode}");
+        Assert.True(proc.ExitCode == 0, $"{fixtureName} exit={proc.ExitCode} {ReadException(donePath)}");
 
         var baselineRoot = Path.Combine(worktree, "tests", "editor", "Stride.Editor.Wpf.Tests", "baselines");
         var baselineDir = Path.Combine(baselineRoot, Dpi);
@@ -191,6 +191,14 @@ public class EditorScreenshotTests
         return done.RootElement.GetProperty("failedScreenshots").EnumerateArray()
             .Select(f => $"{f.GetProperty("name").GetString()}: {f.GetProperty("error").GetString()}")
             .ToList();
+    }
+
+    /// <summary>Reads the message of the exception that ended the fixture from the runner's <c>done.json</c>, if any.</summary>
+    private static string? ReadException(string donePath)
+    {
+        using var done = JsonDocument.Parse(File.ReadAllText(donePath));
+        var exception = done.RootElement.GetProperty("exception");
+        return exception.ValueKind == JsonValueKind.Object ? exception.GetProperty("message").GetString() : null;
     }
 
     /// <summary>

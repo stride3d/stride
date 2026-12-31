@@ -14,7 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Platformer2D.Game\Platformer2D.csproj" />
+    <ProjectReference Include="..\Platformer2D.Game\Platformer2D.Game.csproj" />
   </ItemGroup>
 
 </Project>

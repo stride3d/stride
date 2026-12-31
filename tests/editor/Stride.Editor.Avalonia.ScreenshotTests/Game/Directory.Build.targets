@@ -1,0 +1,10 @@
+<Project>
+  <!-- EditorScreenshotTests copies this folder above the game of RunGame, with the Stride version of this checkout -->
+  <ItemGroup Condition="'$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe'">
+    <Compile Include="$(MSBuildThisFileDirectory)GamePicture.cs" Visible="false" />
+    <PackageReference Include="Stride.Games.AutoTesting" Version="$STRIDE_VERSION$" />
+    <!-- Windows: the software renderer of the tests. This copy wins over the one of Windows. -->
+    <Content Include="$(MSBuildThisFileDirectory)d3d10warp.dll" Condition="Exists('$(MSBuildThisFileDirectory)d3d10warp.dll')"
+             Link="d3d10warp.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+</Project>

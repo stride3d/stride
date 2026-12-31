@@ -1,0 +1,6 @@
+!TemplateSample
+Id: 6f1d2c3b-4a5e-4b7c-8d9e-0a1b2c3d4e50
+Name: "Acme demo"
+Scope: Session
+Description: A scene with a spinning entity of the Acme plugin
+DefaultOutputName: AcmeDemo

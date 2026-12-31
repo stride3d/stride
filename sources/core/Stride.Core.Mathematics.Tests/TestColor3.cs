@@ -3,6 +3,7 @@
 
 using Stride.Core.Mathematics;
 using Xunit;
+using System.Numerics;
 
 namespace Stride.Core.Mathematics.Tests;
 
@@ -364,135 +365,6 @@ public class TestColor3
         Assert.Equal(1.0f, color.R);
         Assert.Equal(0.5f, color.G);
         Assert.Equal(0.25f, color.B);
-    }
-
-    [Fact]
-    public void TestColor3AddWithOutParameter()
-    {
-        var c1 = new Color3(0.1f, 0.2f, 0.3f);
-        var c2 = new Color3(0.4f, 0.5f, 0.6f);
-        Color3.Add(ref c1, ref c2, out var result);
-        Assert.Equal(0.5f, result.R, 5);
-        Assert.Equal(0.7f, result.G, 5);
-        Assert.Equal(0.9f, result.B, 5);
-    }
-
-    [Fact]
-    public void TestColor3SubtractWithOutParameter()
-    {
-        var c1 = new Color3(0.9f, 0.7f, 0.5f);
-        var c2 = new Color3(0.1f, 0.2f, 0.3f);
-        Color3.Subtract(ref c1, ref c2, out var result);
-        Assert.Equal(0.8f, result.R, 5);
-        Assert.Equal(0.5f, result.G, 5);
-        Assert.Equal(0.2f, result.B, 5);
-    }
-
-    [Fact]
-    public void TestColor3ModulateWithOutParameter()
-    {
-        var c1 = new Color3(0.5f, 0.4f, 0.2f);
-        var c2 = new Color3(2.0f, 0.5f, 3.0f);
-        Color3.Modulate(ref c1, ref c2, out var result);
-        Assert.Equal(1.0f, result.R, 5);
-        Assert.Equal(0.2f, result.G, 5);
-        Assert.Equal(0.6f, result.B, 5);
-    }
-
-    [Fact]
-    public void TestColor3ScaleWithOutParameter()
-    {
-        var color = new Color3(0.2f, 0.4f, 0.6f);
-        Color3.Scale(ref color, 2.0f, out var result);
-        Assert.Equal(0.4f, result.R, 5);
-        Assert.Equal(0.8f, result.G, 5);
-        Assert.Equal(1.2f, result.B, 5);
-    }
-
-    [Fact]
-    public void TestColor3NegateWithOutParameter()
-    {
-        var color = new Color3(0.3f, 0.5f, 0.7f);
-        Color3.Negate(ref color, out var result);
-        // Note: Color3.Negate computes (1 - x), not (-x)
-        Assert.Equal(1.0f - 0.3f, result.R, 5);
-        Assert.Equal(1.0f - 0.5f, result.G, 5);
-        Assert.Equal(1.0f - 0.7f, result.B, 5);
-    }
-
-    [Fact]
-    public void TestColor3ClampWithOutParameter()
-    {
-        var color = new Color3(1.5f, -0.5f, 0.5f);
-        var min = new Color3(0.0f, 0.0f, 0.0f);
-        var max = new Color3(1.0f, 1.0f, 1.0f);
-        Color3.Clamp(ref color, ref min, ref max, out var result);
-        Assert.Equal(1.0f, result.R);
-        Assert.Equal(0.0f, result.G);
-        Assert.Equal(0.5f, result.B);
-    }
-
-    [Fact]
-    public void TestColor3LerpWithOutParameter()
-    {
-        var start = new Color3(0.0f, 0.0f, 0.0f);
-        var end = new Color3(1.0f, 1.0f, 1.0f);
-        Color3.Lerp(ref start, ref end, 0.5f, out var result);
-        Assert.Equal(0.5f, result.R);
-        Assert.Equal(0.5f, result.G);
-        Assert.Equal(0.5f, result.B);
-    }
-
-    [Fact]
-    public void TestColor3SmoothStepWithOutParameter()
-    {
-        var start = new Color3(0.0f, 0.0f, 0.0f);
-        var end = new Color3(1.0f, 1.0f, 1.0f);
-        Color3.SmoothStep(ref start, ref end, 0.5f, out var result);
-        Assert.Equal(0.5f, result.R);
-        Assert.Equal(0.5f, result.G);
-        Assert.Equal(0.5f, result.B);
-    }
-
-    [Fact]
-    public void TestColor3MinWithOutParameter()
-    {
-        var c1 = new Color3(0.3f, 0.7f, 0.5f);
-        var c2 = new Color3(0.5f, 0.4f, 0.6f);
-        Color3.Min(ref c1, ref c2, out var result);
-        Assert.Equal(0.3f, result.R);
-        Assert.Equal(0.4f, result.G);
-        Assert.Equal(0.5f, result.B);
-    }
-
-    [Fact]
-    public void TestColor3MaxWithOutParameter()
-    {
-        var c1 = new Color3(0.3f, 0.7f, 0.5f);
-        var c2 = new Color3(0.5f, 0.4f, 0.6f);
-        Color3.Max(ref c1, ref c2, out var result);
-        Assert.Equal(0.5f, result.R);
-        Assert.Equal(0.7f, result.G);
-        Assert.Equal(0.6f, result.B);
-    }
-
-    [Fact]
-    public void TestColor3AdjustContrastWithOutParameter()
-    {
-        var color = new Color3(0.5f, 0.5f, 0.5f);
-        Color3.AdjustContrast(ref color, 2.0f, out var result);
-        Assert.Equal(0.5f, result.R, 5);
-        Assert.Equal(0.5f, result.G, 5);
-        Assert.Equal(0.5f, result.B, 5);
-    }
-
-    [Fact]
-    public void TestColor3AdjustSaturationWithOutParameter()
-    {
-        var color = new Color3(1.0f, 0.5f, 0.0f);
-        Color3.AdjustSaturation(ref color, 0.5f, out var result);
-        Assert.True(result.R < 1.0f && result.R > 0.5f);
-        Assert.True(result.G > 0.0f);
     }
 
     [Fact]

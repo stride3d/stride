@@ -8,6 +8,7 @@ using Stride.Core.Mathematics;
 using Stride.Engine;
 using Stride.Rendering.Shadows;
 using Stride.Shaders;
+using System.Numerics;
 
 namespace Stride.Rendering.Lights
 {
@@ -412,7 +413,7 @@ namespace Stride.Rendering.Lights
                     {
                         var light = currentLights[i].Light;
 
-                        if (light.BoundingBox.Intersects(ref boundingBox2))
+                        if (light.BoundingBox.Intersects(boundingBox2))
                         {
                             var spotLight = (LightSpot)light.Type;
                             lightsData.Add(new SpotLightData

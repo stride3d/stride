@@ -78,7 +78,7 @@ namespace Stride.Graphics.Tests
         private void ReadBack()
         {
             // Reading the buffer back submits the command list and waits for it
-            buffer.GetData<uint>(GraphicsContext.CommandList);
+            buffer.ReadBack<uint>(GraphicsContext.CommandList).Wait();
             queryManager.Flush();
         }
 
@@ -166,7 +166,7 @@ namespace Stride.Graphics.Tests
                     }
 
                     // Reading the buffer back submits the command list and waits for it
-                    buffer.GetData<uint>(commandList);
+                    buffer.ReadBack<uint>(commandList).Wait();
 
                     // Timestamps can take a moment longer to be ready on some drivers
                     Exception flushError = null;

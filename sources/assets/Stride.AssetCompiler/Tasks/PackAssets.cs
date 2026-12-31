@@ -256,7 +256,12 @@ namespace Stride.AssetCompiler.Tasks
                     var parts = declaration.Split(':');
                     if (parts.Length is < 3 or > 5 || !Enum.TryParse<PackageKind>(parts[0].Trim(), ignoreCase: true, out var kind) || kind == PackageKind.Runtime || string.IsNullOrWhiteSpace(parts[1]))
                     {
-                        logger.Error($"Companion package declaration [{declaration}] is not of the form Kind:Name:Version[:Replaces[:Toolkit]] with Kind Assets or Editor.");
+                        logger.Error($"Companion package declaration [{declaration}] is not of the form Kind:Name:Version[:Replaces[:Toolkit]] with Kind Assets, Editor or Templates.");
+                        continue;
+                    }
+                    if (kind == PackageKind.Templates && parts.Skip(3).Any(x => !string.IsNullOrWhiteSpace(x)))
+                    {
+                        logger.Error($"Companion package declaration [{declaration}] is of kind Templates, which no host loads: it can have no Replaces and no Toolkit.");
                         continue;
                     }
                     var companion = new CompanionPackage

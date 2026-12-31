@@ -8,7 +8,7 @@
   "vendorName": "Microsoft",
   "driverId": "Microsoft",
   "driverName": "Microsoft",
-  "driverVersion": "1.0.21.0",
+  "driverVersion": "1.0.22.0",
   "apiName": "Direct3D12",
   "apiVersion": ""
 }

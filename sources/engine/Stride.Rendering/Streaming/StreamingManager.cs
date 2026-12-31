@@ -62,6 +62,9 @@ namespace Stride.Streaming
         /// </summary>
         public int TargetedMemoryBudget = 512;
 
+        // The upload budget in MB (StreamingSettings.UploadBudget), given to the device at each update
+        private int uploadBudget = 64;
+
         /// <summary>
         /// Gets the memory currently allocated by streamable resources in MB.
         /// </summary>
@@ -110,6 +113,7 @@ namespace Stride.Streaming
             ResourceLiveTimeout = streamingSettings.ResourceLiveTimeout;
             Enabled = streamingSettings.Enabled;
             TargetedMemoryBudget = streamingSettings.TargetedMemoryBudget;
+            uploadBudget = streamingSettings.UploadBudget;
         }
 
         /// <inheritdoc />
@@ -290,13 +294,6 @@ namespace Stride.Streaming
 
                 if (newOptions.LoadImmediately)
                 {
-                    // ensure that the resource is not currently streaming
-                    if (!resource.CanBeUpdated)
-                    {
-                        resource.StopStreaming();
-                        FlushSync();
-                    }
-
                     // Stream resource to the maximum level
                     FullyLoadResource(resource);
                 }
@@ -413,6 +410,13 @@ namespace Stride.Streaming
 
         private void FullyLoadResource(StreamableResource resource)
         {
+            // ensure that the resource is not currently streaming, nor waiting for its synchronization
+            if (!resource.CanBeUpdated)
+            {
+                resource.StopStreaming();
+                FlushSync(force: true);
+            }
+
             if (resource.AllocatedResidency == resource.MaxResidency)
                 return;
 
@@ -425,12 +429,15 @@ namespace Stride.Streaming
             }
 
             // Synchronize
-            FlushSync();
+            FlushSync(force: true);
         }
 
         public override void Update(GameTime gameTime)
         {
             base.Update(gameTime);
+
+            if (GraphicsDevice is { } device)
+                device.UploadBudget = (long) uploadBudget << 20;
 
             // Make sure enough time passed
             if (gameTime.Total < lastUpdate + ManagerUpdatesInterval)
@@ -442,7 +449,7 @@ namespace Stride.Streaming
                 lock (resources)
                 {
                     // Perform synchronization
-                    FlushSync();
+                    FlushSync(force: false);
 
 #if USE_TEST_MANUAL_QUALITY // Temporary testing code used for testing quality changing using K/L keys
                     if (((Game)Game).Input.IsKeyPressed(Stride.Input.Keys.K))
@@ -555,7 +562,7 @@ namespace Stride.Streaming
             return task;
         }
 
-        private void FlushSync()
+        private void FlushSync(bool force)
         {
             for (int i = activeStreaming.Count - 1; i >= 0; i--)
             {
@@ -563,8 +570,8 @@ namespace Stride.Streaming
                 if (resource.IsTaskActive)
                     continue;
 
-                resource.FlushSync();
-                activeStreaming.RemoveAt(i);
+                if (resource.FlushSync(force))
+                    activeStreaming.RemoveAt(i);
             }
         }
 
@@ -575,7 +582,7 @@ namespace Stride.Streaming
                 lock (resources)
                 {
                     activeStreaming.ForEach(stream => stream.StopStreaming());
-                    FlushSync();
+                    FlushSync(force: true);
 
                     resources.ForEach(FullyLoadResource);
                 }

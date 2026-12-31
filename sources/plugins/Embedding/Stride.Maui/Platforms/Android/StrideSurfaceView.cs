@@ -4,6 +4,7 @@
 #if STRIDE_PLATFORM_ANDROID
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Android.Content;
@@ -11,7 +12,6 @@ using Android.Graphics;
 using Android.Views;
 using Java.Interop;
 using Stride.Core;
-using Stride.Core.Mathematics;
 using Stride.Embedding;
 using Stride.Engine;
 using Stride.Games;

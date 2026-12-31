@@ -585,6 +585,27 @@ public sealed partial class PackageSession : IDisposable, IAssetFinder
     }
 
     /// <summary>
+    /// Records that an asset added to this session is on the disk already, as the assets the session was loaded with are: once it
+    /// is removed, renamed or moved, the next save deletes the file it was read from.
+    /// </summary>
+    /// <param name="assetItem">The asset, at the location of its file.</param>
+    public void RecordSavedAsset(AssetItem assetItem)
+    {
+        ArgumentNullException.ThrowIfNull(assetItem);
+
+        if (assetItem.Package is not { } package || !packagesCopy.TryGetValue(package, out var savedPackage))
+            return;
+        savedPackage.Assets.RemoveById(assetItem.Id);
+        if (savedPackage.Assets.Find(assetItem.Location.ToString()) is { } replaced)
+            savedPackage.Assets.RemoveById(replaced.Id);
+        savedPackage.Assets.Add(new AssetItem(assetItem.Location, assetItem.Asset)
+        {
+            SourceFolder = assetItem.SourceFolder,
+            AlternativePath = assetItem.AlternativePath,
+        });
+    }
+
+    /// <summary>
     /// Gets or sets the solution path (sln) in case the session was loaded from a solution.
     /// </summary>
     /// <value>The solution path.</value>

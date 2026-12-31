@@ -78,9 +78,9 @@ concurrency:
 jobs:
   iOS-Tests-Game:
     name: iOS (Vulkan, ${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }})
-    # macOS host: iOS Simulator only runs on macOS. macos-26 ships Xcode 26.x (we select 26.5
-    # below to match the .NET iOS 26.5 SDK pack's strict version check). macos-15's newest Xcode
-    # is 26.3, which the 26.5 pack rejects.
+    # macOS host: iOS Simulator only runs on macOS. macos-26 ships Xcode 26.x, which the
+    # strict version check of the .NET iOS 26.5 SDK pack needs (stride-workload selects it).
+    # macos-15's newest Xcode is 26.3, which the 26.5 pack rejects.
     runs-on: macos-26
     # A normal run takes about 25 min
     timeout-minutes: 60
@@ -143,40 +143,6 @@ jobs:
         uses: ./.github/actions/stride-workload
         with:
           workloads: ios macos
-
-      - name: Select newest Xcode
-        # The .NET iOS SDK pack enforces a minimum Xcode version, given by the workload set pinned
-        # in stride-workload. Select the newest installed Xcode so the check passes.
-        run: |
-          ls -d /Applications/Xcode_*.app
-          latest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
-          # Some Xcode_*.app names are links; xcrun needs the real folder
-          latest=$(cd "$latest" && pwd -P)
-          echo "Selecting $latest"
-          sudo xcode-select -s "$latest"
-          xcodebuild -version
-
-      - name: Ensure Xcode toolchain utilities resolve
-        # Xcode 26.6 on the runner image has a broken `xcodebuild -sdk … -find <tool>`, so the .NET
-        # macOS/iOS SDK can't locate the utilities it needs to build/link/package the .app
-        # (install_name_tool, mdimport, actool, …). Symlink each into the active toolchain bin from a
-        # real copy (Command Line Tools, Xcode's own bin, PATH, or the llvm-named variant); the SDK's
-        # fallback then finds it there.
-        run: |
-          set -x
-          dev="$(xcode-select -p)"
-          tcbin="$dev/Toolchains/XcodeDefault.xctoolchain/usr/bin"
-          for tool in install_name_tool mdimport dsymutil strip lipo bitcode_strip actool ibtool derq; do
-            xcrun -find "$tool" >/dev/null 2>&1 && continue
-            for cand in \
-              "/Library/Developer/CommandLineTools/usr/bin/$tool" \
-              "$dev/usr/bin/$tool" \
-              "$(command -v "$tool" 2>/dev/null || true)" \
-              "$tcbin/llvm-$tool"; do
-              [ -x "$cand" ] && { sudo ln -sf "$cand" "$tcbin/$tool"; echo "linked $tool -> $cand"; break; }
-            done
-            xcrun -find "$tool" >/dev/null 2>&1 || echo "::warning::could not resolve $tool"
-          done
 
       - name: Resolve build target / suite
         run: |

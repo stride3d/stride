@@ -24,7 +24,7 @@ namespace Stride.Graphics
 
             HasSRgb = true;
 
-            mapFeaturesPerFormat = new FeaturesPerFormat[256];
+            mapFeaturesPerFormat = new FeaturesPerFormat[FormatMapLength];
 
             // Set back the real GraphicsProfile that is used
             RequestedProfile = deviceRoot.RequestedProfile;
@@ -48,6 +48,9 @@ namespace Stride.Graphics
             HasPixelShaderUnorderedAccess = deviceRoot.EnabledFeatures.fragmentStoresAndAtomics;
 
             HasResourceRenaming = false;
+            HasBufferMapping = true;
+            ConstantBufferOffsetAlignment = deviceRoot.ConstantBufferDataPlacementAlignment;
+            TextureCopyPlacementAlignment = 16;
 
             var physicalDevice = deviceRoot.NativePhysicalDevice;
             var instanceApi = deviceRoot.NativeInstanceApi;

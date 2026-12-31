@@ -29,6 +29,12 @@ internal sealed class ComponentReferenceViewModel : AddReferenceViewModel
                 return false;
             }
 
+            if (!EntityReferenceViewModel.IsInAssetOf(entity, TargetNode))
+            {
+                message = EntityReferenceViewModel.OtherAssetMessage;
+                return false;
+            }
+
             bool isCompatible = entity.AssetSideEntity.Components.Any(TargetNode.Type.IsInstanceOfType);
             if (!isCompatible)
             {

@@ -5,6 +5,7 @@ using Stride.Assets.Editor.Tests.Helpers;
 using Stride.Assets.Editor.ViewModels;
 using Stride.Assets.Presentation.ViewModels;
 using Stride.Core.Mathematics;
+using System.Numerics;
 
 namespace Stride.Assets.Editor.Tests;
 

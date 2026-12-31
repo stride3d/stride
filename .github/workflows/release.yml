@@ -342,7 +342,7 @@ jobs:
 
           The **Release notes** job writes the notes into a draft release, at the top of the [Releases](https://github.com/{REPO}/releases) list (only maintainers see drafts). Its summary, below, lists what needs you: the changes not in the upgrade guide yet, the links to doc.stride3d.net that don't answer yet, and the suggested Highlights. To change the notes, click **Edit** on the draft, then **Save draft**. Never **Publish release**: Deploy publishes the draft as it is saved then.
 
-          Deploy the docs when the upgrade guide or the release notes of the version changed (stride-docs-deploy-azure.yml in stride-docs, slot `production`). Then approve Deploy: **Review deployments** on this page, then `production`. It stops before signing anything while a change has no section in the guide or a link doesn't answer; otherwise it signs and publishes these packages, then the release.
+          Deploy the docs when the upgrade guide changed (stride-docs-deploy-azure.yml in stride-docs, slot `production`): only a merge in stride-docs deploys by itself. Then approve Deploy: **Review deployments** on this page, then `production`. It stops before signing anything while a change has no section in the guide or a link doesn't answer; otherwise it signs and publishes these packages, then the release.
 
           '@
           }
@@ -836,18 +836,37 @@ jobs:
             echo "| $id | https://www.nuget.org/packages/$id/$v |" >> $env:GITHUB_STEP_SUMMARY
           }
 
-      # The short form of the notes as published, so with the edits of the draft: the Discord post, and for a stable
-      # release the entry of the docs Changelog (betas stay out of it).
+  #
+  # The short form of the notes as published, so with the edits of the draft: the Discord post, in the summary, and the entry of
+  # the docs Changelog, in a pull request on stride-docs. The release is out, so a failure here doesn't fail the run: the
+  # comments on the fixed issues start only after a successful one.
+  #
+  Announce:
+    name: Announce ${{ needs.Package.outputs.version }}
+    # Not success(), which a failed notes job turns off
+    if: ${{ !cancelled() && needs.Deploy.result == 'success' }}
+    needs: [Package, Deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.Package.outputs.version }}
+      URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/releases/${{ needs.Package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+
       - name: Short release notes
-        if: success()
-        continue-on-error: true  # the release is out: a failure here only loses the short form
         env:
-          GH_TOKEN: ${{ steps.release.outputs.token }}
-          URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/releases/${{ needs.Package.outputs.version }}
-          STABLE: ${{ !contains(needs.Package.outputs.version, '-') }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "releases/$VERSION" --json body --jq .body > published-body.md
           COMPACT=.github/actions/ai-release-notes/compact-notes.ps1
+          pwsh -NoProfile -File "$COMPACT" -Body published-body.md -Format changelog -Version "$VERSION" -Url "$URL" > changelog-entry.md
           DISCORD=$(pwsh -NoProfile -File "$COMPACT" -Body published-body.md -Format discord -Version "$VERSION" -Url "$URL")
           {
             echo "## Announce $VERSION"
@@ -862,12 +881,80 @@ jobs:
               echo "> [!WARNING]"
               echo "> It has ${#DISCORD} characters: a Discord message takes 2000. Shorten it, or post it in two."
             fi
-            if [ "$STABLE" = "true" ]; then
-              echo
-              echo "Add this entry at the top of \`## Changelog\` in \`en/release-notes/${VERSION%.*}.md\` of stride-docs:"
-              echo
-              echo '````markdown'
-              pwsh -NoProfile -File "$COMPACT" -Body published-body.md -Format changelog -Version "$VERSION" -Url "$URL"
-              echo '````'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # stride-docs has the release notes of Stride, not those of a fork
+      - name: Get the Stride Bot token for stride-docs
+        id: bot
+        if: github.repository == 'stride3d/stride'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.STRIDE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.STRIDE_BOT_PRIVATE_KEY }}
+          repositories: stride-docs
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@v7
+        if: github.repository == 'stride3d/stride'
+        with:
+          repository: stride3d/stride-docs
+          token: ${{ steps.bot.outputs.token }}
+          path: stride-docs
+          sparse-checkout: /en/release-notes/*.md
+          sparse-checkout-cone-mode: false
+
+      - name: Open the pull request of the docs Changelog
+        if: github.repository == 'stride3d/stride'
+        working-directory: stride-docs
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT: ${{ steps.bot.outputs.app-slug }}[bot]
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          MAJOR_MINOR=$(cut -d. -f1-2 <<< "$VERSION")
+          PAGE="en/release-notes/$MAJOR_MINOR.md"
+          BRANCH="changelog/$VERSION"
+          # A re-run finds the one of the first run
+          PR=$(gh pr list --head "$BRANCH" --state all --json url --jq '.[0].url // empty')
+          if [ -z "$PR" ]; then
+            pwsh -NoProfile -File ../.github/scripts/add-changelog-entry.ps1 -Page "$PAGE" -Version "$VERSION" -Entry ../changelog-entry.md
+            if git diff --quiet; then
+              printf '\n## Docs Changelog\n\n%s\n' "The [Changelog of $MAJOR_MINOR](https://doc.stride3d.net/en/release-notes/$MAJOR_MINOR.html#changelog) already lists $VERSION: nothing to do." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
             fi
+            git config user.name "$BOT"
+            # The id prefix is what links the author to the bot's profile.
+            git config user.email "$(gh api "users/$BOT" --jq .id)+$BOT@users.noreply.github.com"
+            git checkout -q -b "$BRANCH"
+            git commit -q -m "docs: $MAJOR_MINOR release notes: the $VERSION changelog entry" -- "$PAGE"
+            # Forced: a run that stopped before it opened the pull request leaves its branch
+            git push -q --force origin "$BRANCH"
+            {
+              echo "Adds [Stride $VERSION]($URL) to the Changelog of the $MAJOR_MINOR release notes. The [Release run]($RUN_URL) wrote the entry from the notes of the release."
+              echo
+              echo "Edit the text if needed, then merge: that deploys the page."
+            } > ../pr-body.md
+            PR=$(gh pr create --base master --head "$BRANCH" --title "docs: $MAJOR_MINOR release notes: the $VERSION changelog entry" --body-file ../pr-body.md)
+          fi
+          printf '\n## Docs Changelog\n\n%s\n' "Review and merge $PR: it adds $VERSION to the Changelog of the $MAJOR_MINOR release notes, and its merge deploys the page." >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Docs Changelog::$PR"
+
+      - name: Give the entry to add by hand
+        if: ${{ failure() && hashFiles('changelog-entry.md') != '' && github.repository == 'stride3d/stride' }}
+        run: |
+          PAGE="en/release-notes/$(cut -d. -f1-2 <<< "$VERSION").md"
+          {
+            echo
+            echo "## Docs Changelog"
+            echo
+            if [ -d stride-docs/en/release-notes ] && [ ! -f "stride-docs/$PAGE" ]; then
+              echo "stride-docs has no \`$PAGE\`, so there is no pull request. Create the page, with a \`## Changelog\`, then re-run this job to open it. Or add this entry to the page yourself:"
+            else
+              echo "The pull request on stride-docs could not be opened: see the log of this job. Add this entry at the top of \`## Changelog\` in \`$PAGE\` of stride-docs:"
+            fi
+            echo
+            echo '````markdown'
+            cat changelog-entry.md
+            echo '````'
           } >> "$GITHUB_STEP_SUMMARY"

@@ -54,7 +54,7 @@ public class TestUploadBufferThreads : GraphicTestGameBase
 
                             var data = new byte[size * size * 2];
                             Array.Fill(data, value);
-                            var buffer = Buffer.New(device, data, elementSize: 0, BufferFlags.VertexBuffer, usage: GraphicsResourceUsage.Default);
+                            var buffer = Buffer.New(device, data, elementSize: 0, BufferFlags.VertexBuffer, cpuAccess: CpuAccess.None);
                             lock (buffers)
                                 buffers.Add((buffer, value));
                         }
@@ -74,12 +74,12 @@ public class TestUploadBufferThreads : GraphicTestGameBase
 
             foreach (var (texture, value) in textures)
             {
-                Assert.Equal(-1, texture.GetData<byte>(commandList).AsSpan().IndexOfAnyExcept(value));
+                Assert.Equal(-1, texture.ReadBack<byte>(commandList).Wait().AsSpan().IndexOfAnyExcept(value));
                 texture.Dispose();
             }
             foreach (var (buffer, value) in buffers)
             {
-                Assert.Equal(-1, buffer.GetData<byte>(commandList).AsSpan().IndexOfAnyExcept(value));
+                Assert.Equal(-1, buffer.ReadBack<byte>(commandList).Wait().AsSpan().IndexOfAnyExcept(value));
                 buffer.Dispose();
             }
         });

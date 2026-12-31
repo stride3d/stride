@@ -34,6 +34,9 @@ namespace Stride.Games
         private bool allowUserResizing;
         private bool isBorderLess;
 
+        // An iOS game window always covers the screen. SDL shows the status bar when its window is neither full screen nor borderless.
+        private static bool WindowAlwaysCoversScreen => OperatingSystem.IsIOS();
+
         internal GameWindowSDL()
         {
         }
@@ -70,14 +73,15 @@ namespace Stride.Games
                 if (deviceChangeWillBeFullScreen.Value) //windowed to fullscreen
                 {
                     if (canResize)
-                        window.ClientSize = new Size2(clientWidth, clientHeight);
+                        SetClientSize(clientWidth, clientHeight);
                     window.IsFullScreen = true;
                 }
                 else //fullscreen to windowed or window resize
                 {
-                    window.IsFullScreen = false;
+                    if (!WindowAlwaysCoversScreen)
+                        window.IsFullScreen = false;
                     if (canResize)
-                        window.ClientSize = new Size2(clientWidth, clientHeight);
+                        SetClientSize(clientWidth, clientHeight);
                     // Only restore the windowed position when actually leaving fullscreen. On plain
                     // resizes the get/set round-trip is not symmetric about the decoration frame on
                     // X11 reparenting WMs, so restoring it every resize walks the window up-left.
@@ -115,7 +119,7 @@ namespace Stride.Games
 
             windowHandle = new WindowHandle(AppContextType.DesktopSDL, window, window.Handle);
 
-            window.ClientSize = new Size2(width, height);
+            SetClientSize(width, height);
 
             window.MouseEnterActions += WindowOnMouseEnterActions;   
             window.MouseLeaveActions += WindowOnMouseLeaveActions;
@@ -296,7 +300,14 @@ namespace Stride.Games
 
         internal override void Resize(int width, int height)
         {
-            window.ClientSize = new Size2(width, height);
+            SetClientSize(width, height);
+        }
+
+        private void SetClientSize(int width, int height)
+        {
+            // On iOS, SDL answers any size set on its full-screen window by resizing it to the screen in portrait, until UIKit lays it out again.
+            if (!WindowAlwaysCoversScreen)
+                window.ClientSize = new Size2(width, height);
         }
 
         public override bool AllowUserResizing
@@ -336,7 +347,7 @@ namespace Stride.Games
             if (window != null)
             {
                 window.MaximizeBox = allowUserResizing;
-                window.FormBorderStyle = isFullScreenMaximized || isBorderLess ? FormBorderStyle.None : allowUserResizing ? FormBorderStyle.Sizable : FormBorderStyle.FixedSingle;
+                window.FormBorderStyle = isFullScreenMaximized || isBorderLess || WindowAlwaysCoversScreen ? FormBorderStyle.None : allowUserResizing ? FormBorderStyle.Sizable : FormBorderStyle.FixedSingle;
 
                 if (isFullScreenMaximized)
                 {

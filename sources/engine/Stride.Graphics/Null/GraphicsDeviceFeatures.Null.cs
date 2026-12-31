@@ -11,7 +11,7 @@ namespace Stride.Graphics
         {
             NullHelper.ToImplement();
 
-            mapFeaturesPerFormat = new FeaturesPerFormat[256];
+            mapFeaturesPerFormat = new FeaturesPerFormat[FormatMapLength];
             for (int i = 0; i < mapFeaturesPerFormat.Length; i++)
                 mapFeaturesPerFormat[i] = new FeaturesPerFormat((PixelFormat)i, MultisampleCount.None, ComputeShaderFormatSupport.None, FormatSupport.None);
             HasComputeShaders = true;
@@ -25,6 +25,9 @@ namespace Stride.Graphics
             HasDriverCommandLists = true;
             HasMultiThreadingConcurrentResources = true;
             HasResourceRenaming = true;
+            HasBufferMapping = false;
+            ConstantBufferOffsetAlignment = deviceRoot.ConstantBufferDataPlacementAlignment;
+            TextureCopyPlacementAlignment = 16;
             HasSRgb = true;
             RequestedProfile = GraphicsProfile.Level_11_2;
             CurrentProfile = GraphicsProfile.Level_11_2;

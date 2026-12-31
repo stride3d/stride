@@ -68,7 +68,7 @@ For a change to an upgrader (a `PackageUpgrader`, the steps of `StridePackageUpg
 - A step whose leftovers would still build but behave differently is marked `MayChangeBehaviour` (`with { MayChangeBehaviour = true }`, `mayChangeBehaviour: true` for a project step): the report lists them first, as the build doesn't point to them.
 - A change to the package references an upgrade writes (a package renamed or removed, or one that older versions don't have) also changes `DowngradeProjectReferences` of the upgrader, which puts the references of a project raised by hand (a NuGet update) back to the version its record names, so that its code steps run against the packages its code was written for.
 - A step whose skipping still builds and fails only at run time gets a check of the project's real condition in [Stride.Upgrade.targets](sources/engine/Stride.Engine/buildTransitive/Stride.Upgrade.targets): an error whose code is the step ID, as `_StrideCheckMacOSRuntime` does for `Stride-4.5.5-P1`.
-- Each new step has a section in the upgrade guide page of its release (stride-docs), whose heading starts with its ID: `### Stride-4.5.0-P2 Add the plugin packages whose assets the project has`. The build of stride-docs fails when a step of the list has none: without it, the link of the step opens the top of the page.
+- Each new step has a section in the upgrade guide page of its version ([docs/upgrade/](docs/upgrade/)), whose heading starts with its ID: `### Stride-4.5.0-P2 Add the plugin packages whose assets the project has`. `TestUpgradeSteps.StrideStepsHaveTheirSectionInTheUpgradeGuide` fails when a step of the list has none: without it, the link of the step opens the top of the page.
 
 ## CI failures
 

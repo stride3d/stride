@@ -8,6 +8,7 @@ using Stride.Engine;
 using Stride.Rendering;
 using static Stride.Assets.Editor.Tests.EntityHierarchyEditorTests;
 using static Stride.Assets.Editor.Tests.SceneEditingCommandsTests;
+using System.Numerics;
 
 namespace Stride.Assets.Editor.Tests;
 

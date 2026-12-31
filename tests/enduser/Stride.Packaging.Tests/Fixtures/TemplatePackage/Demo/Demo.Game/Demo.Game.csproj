@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Demo</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The plugin's projects share one Stride version: a property, which the template generator stamps -->
+    <PackageReference Include="Stride.Engine" Version="$(StrideEngineVersion)" />
+    <PackageReference Include="Stride.AssetCompiler" Version="$(StrideEngineVersion)" IncludeAssets="build;buildTransitive" />
+    <!-- Listed as a StrideTemplatePackageProject: the template references its package -->
+    <ProjectReference Include="..\..\..\Plugin\StrideAssetPlugin.csproj" />
+  </ItemGroup>
+</Project>

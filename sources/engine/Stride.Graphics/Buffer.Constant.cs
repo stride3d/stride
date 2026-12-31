@@ -44,25 +44,23 @@ namespace Stride.Graphics
             /// </summary>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="bufferSize">Size of the Buffer in bytes.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Dynamic"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.Write"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
             [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
-            public static Buffer New(GraphicsDevice device, int bufferSize, GraphicsResourceUsage usage = GraphicsResourceUsage.Dynamic)
+            public static Buffer New(GraphicsDevice device, int bufferSize, CpuAccess cpuAccess = CpuAccess.Write)
             {
-                return Buffer.New(device, bufferSize, BufferFlags.ConstantBuffer, usage);
+                return Buffer.New(device, bufferSize, BufferFlags.ConstantBuffer, cpuAccess);
             }
 
             /// <summary>
-            ///   Creates a new <strong>Constant Buffer</strong> with <see cref="GraphicsResourceUsage.Dynamic"/> usage.
+            ///   Creates a new <strong>Constant Buffer</strong> with <see cref="CpuAccess.Write"/>.
             /// </summary>
             /// <typeparam name="T">Type of the data stored in the Buffer.</typeparam>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
             public static Buffer<T> New<T>(GraphicsDevice device) where T : unmanaged
             {
-                return Buffer.New<T>(device, elementCount: 1, BufferFlags.ConstantBuffer, GraphicsResourceUsage.Dynamic);
+                return Buffer.New<T>(device, elementCount: 1, BufferFlags.ConstantBuffer, CpuAccess.Write);
             }
 
             /// <summary>
@@ -71,13 +69,11 @@ namespace Stride.Graphics
             /// <typeparam name="T">Type of the data stored in the Buffer.</typeparam>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="value">The value to initialize the Constant Buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Dynamic"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.Write"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer<T> New<T>(GraphicsDevice device, ref readonly T value, GraphicsResourceUsage usage = GraphicsResourceUsage.Dynamic) where T : unmanaged
+            public static Buffer<T> New<T>(GraphicsDevice device, ref readonly T value, CpuAccess cpuAccess = CpuAccess.Write) where T : unmanaged
             {
-                return Buffer.New(device, in value, BufferFlags.ConstantBuffer, usage);
+                return Buffer.New(device, in value, BufferFlags.ConstantBuffer, cpuAccess);
             }
 
             /// <summary>
@@ -86,13 +82,11 @@ namespace Stride.Graphics
             /// <typeparam name="T">Type of the data stored in the Buffer.</typeparam>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="data">The data to initialize the Constant Buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Dynamic"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.Write"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer<T> New<T>(GraphicsDevice device, T[] data, GraphicsResourceUsage usage = GraphicsResourceUsage.Dynamic) where T : unmanaged
+            public static Buffer<T> New<T>(GraphicsDevice device, T[] data, CpuAccess cpuAccess = CpuAccess.Write) where T : unmanaged
             {
-                return Buffer.New(device, data, BufferFlags.ConstantBuffer, usage:usage);
+                return Buffer.New(device, data, BufferFlags.ConstantBuffer, cpuAccess:cpuAccess);
             }
 
             /// <summary>
@@ -100,13 +94,11 @@ namespace Stride.Graphics
             /// </summary>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="data">The data to initialize the Constant Buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Dynamic"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.Write"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
-            public static Buffer New(GraphicsDevice device, ReadOnlySpan<byte> data, GraphicsResourceUsage usage = GraphicsResourceUsage.Dynamic)
+            public static Buffer New(GraphicsDevice device, ReadOnlySpan<byte> data, CpuAccess cpuAccess = CpuAccess.Write)
             {
-                return Buffer.New(device, data, elementSize: 0, BufferFlags.ConstantBuffer, usage:usage);
+                return Buffer.New(device, data, elementSize: 0, BufferFlags.ConstantBuffer, cpuAccess:cpuAccess);
             }
 
             /// <summary>
@@ -114,14 +106,12 @@ namespace Stride.Graphics
             /// </summary>
             /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
             /// <param name="dataPointer">The data pointer to the data to initialize the Constant Buffer.</param>
-            /// <param name="usage">
-            ///   The usage for the Buffer, which determines who can read/write data. By default, it is <see cref="GraphicsResourceUsage.Dynamic"/>.
-            /// </param>
+            /// <param name="cpuAccess">How the CPU reaches the memory of the Buffer. By default, <see cref="CpuAccess.Write"/>.</param>
             /// <returns>A new instance of <see cref="Buffer"/>.</returns>
             [Obsolete("This method is obsolete. Use the span-based methods instead")]
-            public static Buffer New(GraphicsDevice device, DataPointer dataPointer, GraphicsResourceUsage usage = GraphicsResourceUsage.Dynamic)
+            public static Buffer New(GraphicsDevice device, DataPointer dataPointer, CpuAccess cpuAccess = CpuAccess.Write)
             {
-                return Buffer.New(device, dataPointer, 0, BufferFlags.ConstantBuffer, usage);
+                return Buffer.New(device, dataPointer, 0, BufferFlags.ConstantBuffer, cpuAccess);
             }
         }
     }
