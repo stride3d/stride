@@ -98,8 +98,8 @@ There is no `Directory.Build.props` at the root on purpose: `sources/` and `test
 | Windows | [![](https://github.com/stride3d/stride/actions/workflows/build-windows-runtime.yml/badge.svg?branch=master)](https://github.com/stride3d/stride/actions/workflows/build-windows-runtime.yml) |
 | Linux Vulkan/OpenGL | [![](https://github.com/stride3d/stride/actions/workflows/build-linux-runtime.yml/badge.svg?branch=master)](https://github.com/stride3d/stride/actions/workflows/build-linux-runtime.yml) |
 | iOS | [![](https://github.com/stride3d/stride/actions/workflows/build-ios.yml/badge.svg?branch=master)](https://github.com/stride3d/stride/actions/workflows/build-ios.yml) |
-| Tests (Simple) | [![](https://github.com/stride3d/stride/actions/workflows/test-windows.yml/badge.svg?branch=master)](https://github.com/stride3d/stride/actions/workflows/test-windows.yml) |
-| Tests (Game/WARP) | [![](https://github.com/stride3d/stride/actions/workflows/test-windows.yml/badge.svg?branch=master)](https://github.com/stride3d/stride/actions/workflows/test-windows.yml) |
+| Tests (Simple) | [![](https://github.com/stride3d/stride/actions/workflows/test-windows-simple.yml/badge.svg?branch=master)](https://github.com/stride3d/stride/actions/workflows/test-windows-simple.yml) |
+| Tests (Game/WARP) | [![](https://github.com/stride3d/stride/actions/workflows/test-windows-game.yml/badge.svg?branch=master)](https://github.com/stride3d/stride/actions/workflows/test-windows-game.yml) |
 
 ## 🗂️ Stride repository landscape
 
