@@ -3,6 +3,7 @@
              xmlns:controls="using:Avalonia.Controls"
              xmlns:dockt="using:Dock.Avalonia.Themes.Fluent"
              xmlns:dockc="using:Dock.Avalonia.Controls"
+             xmlns:r="using:Avalonia.Controls.RichTextEditor"
              x:Class="Stride.GameStudio.Avalonia.App"
              RequestedThemeVariant="Dark">
   <!-- The setting Interface/Theme/Variant chooses the variant at startup (GameStudioEditorSettings.ThemeVariant) -->
@@ -123,7 +124,9 @@
     <Style Selector="Window">
       <Setter Property="WindowDecorations" Value="{OnPlatform BorderOnly, macOS=Full, x:TypeArguments=controls:WindowDecorations}" />
       <Setter Property="ExtendClientAreaToDecorationsHint" Value="True" />
-      <Setter Property="Padding" Value="4,32,4,4" />
+      <Setter Property="Padding">
+        <OnPlatform x:TypeArguments="Thickness" Default="4,32,4,4" macOS="0,0,0,0" />
+      </Setter>
     </Style>
     <!-- Dock draws no background under its documents, which show the window's color: they take the editors' -->
     <Style Selector="dockc|DocumentControl /template/ Border#PART_Border">
