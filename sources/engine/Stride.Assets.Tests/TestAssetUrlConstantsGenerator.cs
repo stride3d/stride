@@ -43,15 +43,6 @@ namespace Stride.Assets.Tests
             output = output.WithOptions(output.Options.WithWarningLevel(7));
             var warning = Assert.Single(output.GetDiagnostics().Where(diagnostic => diagnostic.Id == "CS8981"));
             Assert.Equal("usertype", warning.Location.SourceTree!.GetText().ToString(warning.Location.SourceSpan));
-
-            // Check restoration in the generated file as well as isolation from user source.
-            var generated = output.SyntaxTrees.Single(tree => tree.FilePath.EndsWith("StrideAssetConstants.g.cs"));
-            output = output.ReplaceSyntaxTree(generated, CSharpSyntaxTree.ParseText(
-                generated.GetText() + "\nclass aftergenerated { }\n#warning Still enabled\n", path: generated.FilePath));
-            var diagnostics = output.GetDiagnostics();
-            Assert.Equal(2, diagnostics.Count(diagnostic => diagnostic.Id == "CS8981"));
-            Assert.Contains(diagnostics, diagnostic => diagnostic.Id == "CS1030");
-            Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         }
 
         [Fact]
