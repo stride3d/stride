@@ -3,7 +3,6 @@
              xmlns:controls="using:Avalonia.Controls"
              xmlns:dockt="using:Dock.Avalonia.Themes.Fluent"
              xmlns:dockc="using:Dock.Avalonia.Controls"
-             xmlns:r="using:Avalonia.Controls.RichTextEditor"
              x:Class="Stride.GameStudio.Avalonia.App"
              RequestedThemeVariant="Dark">
   <!-- The setting Interface/Theme/Variant chooses the variant at startup (GameStudioEditorSettings.ThemeVariant) -->
