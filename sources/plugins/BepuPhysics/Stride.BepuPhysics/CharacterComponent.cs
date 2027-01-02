@@ -184,6 +184,13 @@ public class CharacterComponent : CharacterComponentAbstract
         else
         {
             wakeupBody = false;
+            //A character with a motion goal must not fall asleep, even when something blocks it.
+            if (newTargetVelocity != System.Numerics.Vector2.Zero)
+            {
+                ref var activity = ref characterBody.Activity;
+                activity.TimestepsUnderThresholdCount = 0;
+                activity.SleepCandidate = false;
+            }
         }
 
         character.ViewDirection = viewDirection;

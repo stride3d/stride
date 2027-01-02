@@ -621,6 +621,46 @@ namespace Stride.BepuPhysics.Tests
         }
 
         [Fact]
+        public static void BlockedCharacterStaysAwakeTest()
+        {
+            var game = new GameTest();
+            game.Script.AddTask(async () =>
+            {
+                game.ScreenShotAutomationEnabled = false;
+
+                var character = new CharacterComponent { Collider = new CompoundCollider { Colliders = { new BoxCollider() } } };
+                var floor = new Entity { new StaticComponent { Collider = new CompoundCollider { Colliders = { new BoxCollider { Size = new Vector3(100f, 1f, 100f) } } } } };
+                var wall1 = new Entity { new StaticComponent { Collider = new CompoundCollider { Colliders = { new BoxCollider { Size = new Vector3(10f, 10f, 1f) } } } } };
+                var wall2 = new Entity { new StaticComponent { Collider = new CompoundCollider { Colliders = { new BoxCollider { Size = new Vector3(10f, 10f, 1f) } } } } };
+                var characterEntity = new Entity { character };
+                characterEntity.Transform.Position.Y = 1f;
+                wall1.Transform.Position.Z = 1.5f;
+                wall2.Transform.Position.Z = -1.5f;
+                game.SceneSystem.SceneInstance.RootScene.Entities.AddRange(new[] { floor, wall1, wall2, characterEntity });
+
+                var simulation = character.Simulation!;
+                character.MoveVector = new(0f, 1f);
+                for (var tick = 0; tick < 200; tick++)
+                {
+                    await simulation.AfterUpdate();
+                    Assert.True(character.Awake);
+                }
+
+                Assert.True(character.LinearVelocity.Length() < character.SleepThreshold);
+
+                // Without a goal it falls asleep as usual
+                character.MoveVector = default;
+                for (var tick = 0; tick < 200; tick++)
+                    await simulation.AfterUpdate();
+
+                Assert.False(character.Awake);
+
+                game.Exit();
+            });
+            RunGameTest(game);
+        }
+
+        [Fact]
         public static void ContactImpulseOnStoppedBodyTest()
         {
             var game = new GameTest();
