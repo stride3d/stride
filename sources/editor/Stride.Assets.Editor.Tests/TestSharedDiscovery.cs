@@ -51,6 +51,7 @@ public class TestSharedDiscovery
     {
         var registry = new AssetCompilerRegistry();
         Assert.IsType<ModelThumbnailCompiler>(registry.GetCompiler(typeof(ModelAsset), typeof(ThumbnailCompilationContext)));
+        Assert.IsType<LodModelThumbnailCompiler>(registry.GetCompiler(typeof(LodModelAsset), typeof(ThumbnailCompilationContext)));
     }
 
     [Theory]

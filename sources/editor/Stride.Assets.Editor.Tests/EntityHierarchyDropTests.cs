@@ -1,8 +1,13 @@
 // Copyright (c) .NET Foundation and Contributors (https://dotnetfoundation.org/ & https://stride3d.net)
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 
+using Stride.Assets.Editor.Tests.Helpers;
+using Stride.Assets.Entities;
+using Stride.Assets.Models;
 using Stride.Assets.Presentation.ViewModels;
 using Stride.Core.Mathematics;
+using Stride.Core.Serialization;
+using Stride.Engine;
 using Stride.Core.Assets.Presentation.ViewModels;
 using static Stride.Assets.Editor.Tests.EntityHierarchyEditorTests;
 using static Stride.Assets.Editor.Tests.EntityHierarchyLoadingTests;
@@ -43,6 +48,23 @@ public sealed class EntityHierarchyDropTests
 
         Assert.Empty(box.TransformChildren);
         Assert.Equal(["Child"], FindEntity(editor, "Parent").TransformChildren.Select(x => x.Name));
+        editor.Destroy();
+    }
+
+    [Fact]
+    public async Task ALodModelDroppedOnTheSceneBecomesAnEntityWithAModelComponent()
+    {
+        await using var fixture = await AssetsSessionFixture.OpenAsync(initializeEditor: true,
+            ("MainScene", new SceneAsset()), ("LodModel", new LodModelAsset()));
+        var editor = await OpenEditorAsync(fixture);
+        var lodModel = fixture.Asset("LodModel");
+        var root = (IAddChildViewModel)editor.HierarchyRoot;
+
+        Assert.Equal(DropAcceptance.Accepted, root.GetAddChildrenAcceptance([lodModel], AddChildModifiers.None, out _));
+        root.AddChildren([lodModel], AddChildModifiers.None);
+
+        var component = FindEntity(editor, "LodModel").AssetSideEntity.Get<ModelComponent>()!;
+        Assert.Equal(lodModel.Id, AttachedReferenceManager.GetAttachedReference(component.Model).Id);
         editor.Destroy();
     }
 

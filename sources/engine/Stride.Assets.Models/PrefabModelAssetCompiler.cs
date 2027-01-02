@@ -86,6 +86,9 @@ namespace Stride.Assets.Models
                 : base(url, parameters, assetItem.Package)
             {
                 this.renderingSettings = renderingSettings;
+
+                // Increase it every time the result changes, to rebuild every prefab model
+                Version = 2;
             }
 
             protected override void ComputeParameterHash(BinarySerializationWriter writer)
@@ -117,7 +120,24 @@ namespace Stride.Assets.Models
                 public int MaterialIndex;
             }
 
-            private static unsafe void ProcessMaterial(ContentManager manager, ICollection<EntityChunk> chunks, MaterialInstance material, Model prefabModel)
+            private static int GetHighestLevel(Model model)
+            {
+                return model.Meshes.Select(x => x.LodLevel).DefaultIfEmpty().Max();
+            }
+
+            private static void ProcessMaterial(ContentManager manager, ICollection<EntityChunk> chunks, MaterialInstance material, Model prefabModel, int highestLevel)
+            {
+                //Sort out material
+                var matIndex = prefabModel.Materials.Count;
+                prefabModel.Materials.Add(material);
+
+                for (var level = 0; level <= highestLevel; level++)
+                {
+                    ProcessLevel(manager, chunks, level, matIndex, prefabModel);
+                }
+            }
+
+            private static unsafe void ProcessLevel(ContentManager manager, ICollection<EntityChunk> chunks, int level, int matIndex, Model prefabModel)
             {
                 //we need to futher group by VertexDeclaration
                 var meshes = new Dictionary<VertexDeclaration, MeshData>();
@@ -125,10 +145,13 @@ namespace Stride.Assets.Models
                 //actually create the mesh
                 foreach (var chunk in chunks)
                 {
+                    //a model with fewer levels stays at its highest one
+                    var sourceLevel = Math.Min(level, GetHighestLevel(chunk.Model));
+
                     foreach (var modelMesh in chunk.Model.Meshes)
                     {
-                        //process only right material
-                        if (modelMesh.MaterialIndex == chunk.MaterialIndex)
+                        //process only right material and level
+                        if (modelMesh.MaterialIndex == chunk.MaterialIndex && modelMesh.LodLevel == sourceLevel)
                         {
                             MeshData mesh;
                             if (!meshes.TryGetValue(modelMesh.Draw.VertexBuffers[0].Declaration, out mesh))
@@ -247,10 +270,6 @@ namespace Stride.Assets.Models
                     }
                 }
 
-                //Sort out material
-                var matIndex = prefabModel.Materials.Count;
-                prefabModel.Materials.Add(material);
-
                 foreach (var meshData in meshes)
                 {
                     //todo need to take care of short index
@@ -263,7 +282,8 @@ namespace Stride.Assets.Models
                     var gpuMesh = new Mesh
                     {
                         Draw = new MeshDraw { PrimitiveType = PrimitiveType.TriangleList, DrawCount = indexCount, StartLocation = 0 },
-                        MaterialIndex = matIndex
+                        MaterialIndex = matIndex,
+                        LodLevel = level
                     };
 
                     var vertexBuffer = new BufferData(BufferFlags.VertexBuffer, new byte[vertexArray.Length]);
@@ -378,10 +398,16 @@ namespace Stride.Assets.Models
                     }
                 }
 
+                var highestSourceLevel = materials.Values.SelectMany(x => x).Select(x => GetHighestLevel(x.Model)).DefaultIfEmpty().Max();
+                var highestLevel = ModelLod.GetLastSelectableLevel(Parameters.Lods, highestSourceLevel);
+
                 foreach (var material in materials)
                 {
-                    ProcessMaterial(contentManager, material.Value, material.Key, prefabModel);
+                    ProcessMaterial(contentManager, material.Value, material.Key, prefabModel, highestLevel);
                 }
+
+                foreach (var lod in Parameters.Lods)
+                    prefabModel.Lods.Add(new ModelLod(lod));
 
                 // split the meshes if necessary
                 prefabModel.Meshes = SplitExtensions.SplitMeshes(prefabModel.Meshes, renderingSettings.DefaultGraphicsProfile > GraphicsProfile.Level_9_3);

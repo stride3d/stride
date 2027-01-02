@@ -1,0 +1,11 @@
+!TemplateAssetFactory
+Id: 7229B384-54A2-451C-9949-47F010066FC7
+AssetTypeName: LodModelAsset
+Name: LOD model
+Scope: Asset
+Description: A 3D model which combines one model for each LOD level
+Group: Model
+Order: 11
+Icon: ..\.sdtpl\ProceduralModel.png
+DefaultOutputName: LodModel
+ImportSource: false

@@ -55,8 +55,49 @@ public interface IUITestContext
     /// "SolutionExplorer", "BuildLog", "References") or by <c>Title</c> for asset-editor documents
     /// (e.g. "MainScene") which are added with empty ContentId and Title=asset.Url.
     /// <paramref name="threshold"/> replaces the comparator's default LPIPS threshold for this capture.
+    /// Before the capture, the property grid rows of the members <paramref name="revealProperties"/> are expanded,
+    /// and the panel scrolls to the last of them.
     /// </summary>
-    Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900, float? threshold = null);
+    Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900, float? threshold = null, string[]? revealProperties = null);
+
+    /// <summary>
+    /// Imports a model file into the open project with the Model template, as "Add asset" from a file does.
+    /// </summary>
+    /// <remarks>
+    /// The file is first copied to the resource folder of the package; files it references are not. The template opens
+    /// <c>ModelAssetTemplateWindow</c>: close it with <see cref="CloseModalWithOk"/> while this task runs. Returns the id of
+    /// the Model asset, or <see cref="Guid.Empty"/> on failure.
+    /// </remarks>
+    Task<Guid> ImportModelFile(string path);
+
+    /// <summary>
+    /// Sets a member of an asset through its Quantum node, as one undoable change, and waits until the preview has updated.
+    /// </summary>
+    /// <remarks>
+    /// For the LOD levels of a Model asset, <paramref name="value"/> is a list of floats: it replaces all the entries with one
+    /// entry for each Screen size. Returns false on failure.
+    /// </remarks>
+    Task<bool> SetAssetMember(Guid assetId, string memberName, object value, double timeoutSeconds = 60);
+
+    /// <summary>
+    /// Sets the LOD levels of a LOD model asset through its Quantum node, as one undoable change.
+    /// </summary>
+    /// <remarks>
+    /// The entries of <paramref name="levels"/> replace all the levels: each gives the id of a model asset and its Screen size.
+    /// It does not wait for the preview: set the levels while the preview shows another asset, then select the LOD model.
+    /// Returns false on failure.
+    /// </remarks>
+    Task<bool> SetLodModelLevels(Guid lodModelId, IReadOnlyList<(Guid ModelId, float ScreenSize)> levels);
+
+    /// <summary>
+    /// Selects the level choice of the Model preview: 0 is Auto, n+1 is level n. Returns false on timeout.
+    /// </summary>
+    Task<bool> SetPreviewLevelOption(int option, double timeoutSeconds = 30);
+
+    /// <summary>
+    /// Waits until the Model preview reports <paramref name="drawnLevelText"/> as what it draws. Returns false on timeout.
+    /// </summary>
+    Task<bool> WaitForPreviewDrawnLevel(string drawnLevelText, double timeoutSeconds = 60);
 
     /// <summary>
     /// Polls the WPF Application.Windows set until a Window of class name
