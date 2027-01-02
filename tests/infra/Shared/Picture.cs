@@ -37,6 +37,9 @@ internal sealed class Picture
         blueGreen = Average(i => rgb[i + 2] - rgb[i + 1], ColorRadius);
     }
 
+    /// <summary>The whole picture.</summary>
+    public Area Bounds => new(0, 0, width - 1, height - 1);
+
     public static Picture Load(string path)
     {
         using var stream = File.OpenRead(path);
@@ -47,9 +50,9 @@ internal sealed class Picture
     public Difference CompareTo(Picture other)
     {
         if (width != other.width || height != other.height)
-            return new Difference(false, $"the size is {width}x{height} instead of {other.width}x{other.height}", []);
+            return new Difference(false, $"the size is {width}x{height} instead of {other.width}x{other.height}", width * height, []);
 
-        int brightnessPixels = 0, colorPixels = 0;
+        int pixels = 0, brightnessPixels = 0, colorPixels = 0;
         var tiles = new Dictionary<(int X, int Y), Area>();
         for (var i = 0; i < brightness.Length; i++)
         {
@@ -57,6 +60,7 @@ internal sealed class Picture
             var isColor = Math.Abs(redGreen[i] - other.redGreen[i]) > ColorTolerance || Math.Abs(blueGreen[i] - other.blueGreen[i]) > ColorTolerance;
             if (!isBrightness && !isColor)
                 continue;
+            pixels++;
             if (isBrightness)
                 brightnessPixels++;
             if (isColor)
@@ -69,11 +73,18 @@ internal sealed class Picture
         var areas = Group(tiles);
         var where = areas.Count > 0 ? $", within {areas.Aggregate((a, b) => a.Union(b))}" : "";
         return new Difference(brightnessPixels <= MaxBrightnessPixels && colorPixels <= MaxColorPixels,
-            $"{brightnessPixels} pixels differ in brightness (at most {MaxBrightnessPixels}), {colorPixels} in color (at most {MaxColorPixels}){where}", areas);
+            $"{brightnessPixels} pixels differ in brightness (at most {MaxBrightnessPixels}), {colorPixels} in color (at most {MaxColorPixels}){where}", pixels, areas);
     }
 
     /// <summary>Encodes a part of the picture as a PNG, with a margin around it, and enlarged when it is small.</summary>
     public byte[] EncodePng(Area area)
+    {
+        var (partWidth, partHeight, part) = Crop(area);
+        return PngEncoder.EncodeToByteArray(part, partWidth, partHeight, ColorComponents.RedGreenBlue);
+    }
+
+    /// <summary>Copies the pixels (3 bytes each) that <see cref="EncodePng"/> encodes.</summary>
+    public (int Width, int Height, byte[] Rgb) Crop(Area area)
     {
         const int Margin = 40, SmallSize = 500, MaxScale = 4;
         var (left, top) = (Math.Max(0, area.Left - Margin), Math.Max(0, area.Top - Margin));
@@ -86,7 +97,7 @@ internal sealed class Picture
             for (var x = 0; x < partWidth; x++)
                 rgb.AsSpan(((top + y / scale) * width + left + x / scale) * 3, 3).CopyTo(part.AsSpan((y * partWidth + x) * 3));
         }
-        return PngEncoder.EncodeToByteArray(part, partWidth, partHeight, ColorComponents.RedGreenBlue);
+        return (partWidth, partHeight, part);
     }
 
     /// <summary>
@@ -167,8 +178,9 @@ internal sealed class Picture
 
 /// <param name="IsMatch">Whether the pictures show the same.</param>
 /// <param name="Description">What differs, and where.</param>
+/// <param name="Pixels">How many pixels differ: all of them when the sizes do.</param>
 /// <param name="Areas">The parts that differ; none when the sizes differ.</param>
-internal sealed record Difference(bool IsMatch, string Description, IReadOnlyList<Area> Areas)
+internal sealed record Difference(bool IsMatch, string Description, int Pixels, IReadOnlyList<Area> Areas)
 {
     public override string ToString() => Description;
 }
