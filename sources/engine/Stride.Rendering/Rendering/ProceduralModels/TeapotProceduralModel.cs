@@ -10,10 +10,10 @@ using Stride.Graphics.GeometricPrimitives;
 namespace Stride.Rendering.ProceduralModels
 {
     /// <summary>
-    /// Describes how to generate a utah teapot model.
+    /// Describes how to generate a Utah teapot model.
     /// </summary>
     /// <remarks>
-    /// You can use this class to generate a 3D model of an utah teapot procedurally using your own parameters.
+    /// You can use this class to generate a 3D model of a Utah teapot procedurally using your own parameters.
     /// 
     /// This model has been historically used as a test for 3D applications and doesn't serve much use for typical games, aside from being a placeholder or an easter egg. For more information, see wikipedia: https://en.wikipedia.org/wiki/Utah_teapot.
     /// </remarks>

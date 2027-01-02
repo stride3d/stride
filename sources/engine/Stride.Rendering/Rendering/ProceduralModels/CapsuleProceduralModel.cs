@@ -34,7 +34,7 @@ namespace Stride.Rendering.ProceduralModels
         /// <summary>
         /// Initializes a new instance of the <see cref="CapsuleProceduralModel"/> class with a length, radius and an optional tessellation factor.
         /// </summary>
-        /// <param name="length">Length of the capsule (distance between the centers of two extermity spheres).</param>
+        /// <param name="length">Length of the capsule (distance between the centers of two extremity spheres).</param>
         /// <param name="radius">Radius of the capsule.</param>
         /// <param name="tessellation">The tessellation factor of the capsule.</param>
         public CapsuleProceduralModel(float length, float radius, int tessellation = 8)
@@ -48,7 +48,7 @@ namespace Stride.Rendering.ProceduralModels
         /// Gets or sets the length.
         /// </summary>
         /// <remarks>
-        /// Length is the distance between the center of two extermity spheres and <b>not</b> the total height. The actual height is equal to length + 2 * Radius
+        /// Length is the distance between the center of two extremity spheres and <b>not</b> the total height. The actual height is equal to length + 2 * Radius
         /// </remarks>
         /// <value>The length.</value>
         /// <userdoc>The length of the capsule. That is the distance between the center of two extremity spheres.</userdoc>

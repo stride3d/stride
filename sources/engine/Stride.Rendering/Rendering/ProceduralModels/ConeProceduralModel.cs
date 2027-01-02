@@ -26,7 +26,7 @@ namespace Stride.Rendering.ProceduralModels
     public class ConeProceduralModel : PrimitiveProceduralModelBase
     {
         /// <summary>
-        /// Initializes a new instance of the <see cref="ConeProceduralModel"/> class with the hgith of 1, radius of 0.5 and a tessellation factor of 16.
+        /// Initializes a new instance of the <see cref="ConeProceduralModel"/> class with a height of 1, radius of 0.5 and a tessellation factor of 16.
         /// </summary>
         public ConeProceduralModel() : this(1f, 0.5f) { }
         

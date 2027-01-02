@@ -28,7 +28,7 @@ namespace Stride.Rendering.ProceduralModels
     public class PlaneProceduralModel : PrimitiveProceduralModelBase
     {
         /// <summary>
-        /// Initializes a new instance of the <see cref="PlaneProceduralModel"/> class with a size of 1x1 using the <seee cref="NormalDirection.UpY"/> normal direction.
+        /// Initializes a new instance of the <see cref="PlaneProceduralModel"/> class with a size of 1x1 using the <see cref="NormalDirection.UpY"/> normal direction.
         /// </summary>
         public PlaneProceduralModel() : this(Vector2.One) { }
         

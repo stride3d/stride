@@ -16,9 +16,9 @@ namespace Stride.Rendering.ProceduralModels
     /// <remarks>
     /// You can use this class to generate a 3D model of a sphere procedurally using your own parameters.
     /// 
-    /// The main difference between this descriptor and <see cref="GeoSphereProceduralModel"/> is that this one uses the traditional method of connecting rings of verticies together in order to construct the model.
+    /// The main difference between this descriptor and <see cref="GeoSphereProceduralModel"/> is that this one uses the traditional method of connecting rings of vertices together in order to construct the model.
     /// 
-    /// The downside of this method is that the top and bottom rings are more densly populated, resulting in a higher detail in those areas. For a more even result, consider using a <see cref="GeoSphereProceduralModel"/>.
+    /// The downside of this method is that the top and bottom rings are more densely populated, resulting in a higher detail in those areas. For a more even result, consider using a <see cref="GeoSphereProceduralModel"/>.
     /// </remarks>
     /// <example>
     /// <code>
@@ -31,7 +31,7 @@ namespace Stride.Rendering.ProceduralModels
     public class SphereProceduralModel : PrimitiveProceduralModelBase
     {
         /// <summary>
-        /// Initializes a new instance of the <see cref="SphereProceduralModel"/> class with a radius of 0.5 and tesselation factor of 16.
+        /// Initializes a new instance of the <see cref="SphereProceduralModel"/> class with a radius of 0.5 and tessellation factor of 16.
         /// </summary>
         public SphereProceduralModel() : this(0.5f) { }
 

@@ -15,9 +15,9 @@ namespace Stride.Rendering.ProceduralModels
     /// <remarks>
     /// You can use this class to generate a 3D model of a geometric sphere procedurally using your own parameters.
     /// 
-    /// A geodesic polyhedron is a type of sphere constructed from a octahedron, which is then subdivided by adding verticies on each of its faces, that then get smoothed over in order to create a sphere-like shape.
+    /// A geodesic polyhedron is a type of sphere constructed from an octahedron, which is then subdivided by adding vertices on each of its faces, that then get smoothed over in order to create a sphere-like shape.
     /// 
-    /// What this means in practice is that every verticy is evenly spaced from each other, which produces a better looking result at the cost of making it more difficult to modify the mesh.
+    /// What this means in practice is that every vertex is evenly spaced from each other, which produces a better looking result at the cost of making it more difficult to modify the mesh.
     /// 
     /// As an alternative, you can use <see cref="SphereProceduralModel"/> which creates its model using a more traditional method of creating rings and connecting them together. This has the downside of making the mesh more dense at the bottom and top.
     /// </remarks>
@@ -32,7 +32,7 @@ namespace Stride.Rendering.ProceduralModels
     public class GeoSphereProceduralModel : PrimitiveProceduralModelBase
     {
         /// <summary>
-        /// Initializes a new instance of the <see cref="GeoSphereProceduralModel"/> class with a radius of 0.5f and tesselation factor of 3.
+        /// Initializes a new instance of the <see cref="GeoSphereProceduralModel"/> class with a radius of 0.5f and tessellation factor of 3.
         /// </summary>
         public GeoSphereProceduralModel() : this(0.5f) { }
         
@@ -58,7 +58,7 @@ namespace Stride.Rendering.ProceduralModels
         /// <summary>
         /// Gets or sets the tessellation factor (default: 3). The higher the value, the smoother the sphere will be.
         /// </summary>
-        /// <userdoc>The tessellation of the geophere. That is the number of polygons composing it. The higher the value, the smoother the sphere will be.</userdoc>
+        /// <userdoc>The tessellation of the geosphere. That is the number of polygons composing it. The higher the value, the smoother the sphere will be.</userdoc>
         [DataMember(20)]
         [DefaultValue(3)]
         public int Tessellation { get; set; }

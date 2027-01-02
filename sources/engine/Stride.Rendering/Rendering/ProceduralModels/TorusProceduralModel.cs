@@ -13,7 +13,7 @@ namespace Stride.Rendering.ProceduralModels
     /// Describes how to generate a torus.
     /// </summary>
     /// <remarks>
-    /// You can use this class to generate a 3D model of a torus (commonly refered to as a donut) procedurally using your own parameters.
+    /// You can use this class to generate a 3D model of a torus (commonly referred to as a donut) procedurally using your own parameters.
     /// </remarks>
     /// <example>
     /// <code>
