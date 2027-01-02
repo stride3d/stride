@@ -11,45 +11,62 @@ using Stride.Graphics.GeometricPrimitives;
 namespace Stride.Rendering.ProceduralModels
 {
     /// <summary>
-    /// A Cylinder descriptor
+    /// Describes how to generate a cylinder.
     /// </summary>
+    /// <remarks>
+    /// You can use this class to generate a 3D model of a cylinder procedurally using your own parameters.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// var modelDescriptor = new CylinderProceduralModel(1f, 0.5f);
+    /// Entity.Get&lt;ModelComponent&gt;().Model = modelDescriptor.Generate(Services);
+    /// </code>
+    /// </example>
     [DataContract("CylinderProceduralModel")]
     [Display("Cylinder")]
     public class CylinderProceduralModel : PrimitiveProceduralModelBase
     {
         /// <summary>
-        /// Initializes a new instance of the Cylinder descriptor class.
+        /// Initializes a new instance of the <see cref="CylinderProceduralModel"/> class with a height of 1, radius of 0.5 and tessellation factor of 32.
         /// </summary>
-        public CylinderProceduralModel()
+        public CylinderProceduralModel() : this(1f, 0.5f) { }
+        
+        /// <summary>
+        /// Initializes a new instance of the <see cref="CylinderProceduralModel"/> class with a height, radius and an optional tessellation factor.
+        /// </summary>
+        /// <param name="height">Height of the cylinder.</param>
+        /// <param name="radius">Radius of the cylinder.</param>
+        /// <param name="tessellation">Tessellation factor of the cylinder.</param>
+        public CylinderProceduralModel(float height, float radius, int tessellation = 32)
         {
+            Height = height;
+            Radius = radius;
+            Tessellation = tessellation;
         }
 
         /// <summary>
         /// Gets or sets the height.
         /// </summary>
-        /// <value>The height.</value>
         /// <userdoc>The height of the cylinder.</userdoc>
         [DataMember(10)]
         [DefaultValue(1.0f)]
-        public float Height { get; set; } = 1.0f;
+        public float Height { get; set; }
 
         /// <summary>
-        /// Gets or sets the radius of the base of the cylinder.
+        /// Gets or sets the radius of the cylinder.
         /// </summary>
-        /// <value>The radius.</value>
         /// <userdoc>The radius of the cylinder.</userdoc>
         [DataMember(20)]
         [DefaultValue(0.5f)]
-        public float Radius { get; set; } = 0.5f;
+        public float Radius { get; set; }
 
         /// <summary>
-        /// Gets or sets the tessellation factor.
+        /// Gets or sets the tessellation factor (default: 32). The higher the value, the smoother the cylinder will be.
         /// </summary>
-        /// <value>The tessellation.</value>
-        /// <userdoc>The tessellation of the cylinder. That is the number of polygons composing it.</userdoc>
+        /// <userdoc>The tessellation of the cylinder. That is the number of polygons composing it. The higher the value, the smoother the cylinder will be.</userdoc>
         [DataMember(30)]
         [DefaultValue(32)]
-        public int Tessellation { get; set; } = 32;
+        public int Tessellation { get; set; }
 
         /// <summary>
         /// Gets or sets the number of vertex rings added along the height of the side.

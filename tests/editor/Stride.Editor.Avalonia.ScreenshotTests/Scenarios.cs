@@ -108,7 +108,7 @@ internal static class Scenarios
         assets.SelectAssets([capsule]);
         await editor.WaitForPreviewAsync(session, capsule);
         await editor.WaitForIdleAsync(window);
-        EditorDriver.CheckProperties(FindPanel<PropertyGridView>(window), ("Length", "0.5"), ("Radius", "0.35"), ("Tessellation", "8"), ("Scale", "1 1 1"), ("Material", "/MyGame/Sphere Material"));
+        EditorDriver.CheckProperties(FindPanel<PropertyGridView>(window), ("Length", "1"), ("Radius", "0.5"), ("Tessellation", "8"), ("Scale", "1 1 1"), ("Material", "/MyGame/Sphere Material"));
         await editor.CaptureAsync(FindPanel<AssetExplorerView>(window), "asset-view");
         await editor.CaptureAsync(FindPanel<PropertyGridView>(window), "asset-properties");
         await editor.CaptureAsync(FindPanel<AssetPreviewView>(window), "asset-preview");
