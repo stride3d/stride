@@ -1,0 +1,58 @@
+name: Vision check change
+description: >-
+  Writes what the change under test says about itself, as JSON (title, description, commit messages, changed files), to
+  the file that STRIDE_VISION_CHANGE_FILE names: set that variable on the steps that compare editor screenshots, to the
+  same `file`. Claude reads it to tell a change that looks intended from a defect; it never makes a picture pass, as
+  anyone can write it on the pull request of a fork. Writes nothing when the run has no pull request and no push.
+
+inputs:
+  file:
+    description: The file to write
+    default: ${{ runner.temp }}/vision-change.json
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/github-script@v9
+      # The pictures are judged without it
+      continue-on-error: true
+      env:
+        CHANGE_FILE: ${{ inputs.file }}
+      with:
+        script: |
+          const { payload, repo } = context;
+          let pull = payload.pull_request;
+          if (payload.workflow_run) {
+            // workflow_run.pull_requests is empty for a fork
+            const run = payload.workflow_run;
+            const { data } = await github.rest.pulls.list({
+              ...repo, state: 'open', head: `${run.head_repository.owner.login}:${run.head_branch}`,
+            });
+            pull = data.find(x => x.head.sha === run.head_sha);
+          }
+
+          let change;
+          if (pull) {
+            const request = { ...repo, pull_number: pull.number, per_page: 100 };
+            const [{ data: commits }, { data: files }] = await Promise.all([
+              github.rest.pulls.listCommits(request),
+              github.rest.pulls.listFiles(request),
+            ]);
+            // Without the comments of the template
+            const description = (pull.body ?? '').replace(/<!--[\s\S]*?-->/g, '').slice(0, 8000);
+            change = { title: pull.title, description, commits, files };
+          } else if (context.eventName === 'push') {
+            const { data } = await github.rest.repos.compareCommitsWithBasehead({
+              ...repo, basehead: `${payload.before}...${payload.after}`,
+            });
+            change = data;
+          } else {
+            core.info('No pull request and no push: no description of the change');
+            return;
+          }
+
+          const commits = change.commits.filter(x => x.parents.length < 2).map(x => x.commit.message.slice(0, 1000));
+          const files = change.files.slice(0, 100).map(x => `${x.status} ${x.filename}`);
+          const { title, description } = change;
+          require('fs').writeFileSync(process.env.CHANGE_FILE, JSON.stringify({ title, description, commits, files }, null, 1));
+          core.info(`${commits.length} commits and ${files.length} files`);

@@ -89,6 +89,7 @@ jobs:
               // The PR may have a newer push than the commit under judgment
               if (commit.parents[1]?.sha === run.head_sha) {
                 core.setOutput('sha', commit.sha);
+                core.setOutput('base', pr.base.ref);
                 break;
               }
             }
@@ -112,6 +113,17 @@ jobs:
             tests/editor/baselines
             tests/enduser/Stride.Samples.Tests/Fixtures
 
+      # master-4.4 compares its editor pictures with LPIPS: pixel by pixel, all of them differ from its baselines.
+      # Trusted code too: a branch of this repository, named here and never taken from the PR.
+      - name: Check out the comparator of master-4.4
+        if: steps.pr-merge.outputs.base == 'master-4.4'
+        uses: actions/checkout@v7
+        with:
+          ref: refs/heads/master-4.4
+          path: comparator-4.4
+          persist-credentials: false
+          lfs: true
+
       - name: Download screenshot artifacts from the triggering run
         uses: actions/download-artifact@v8
         with:
@@ -120,11 +132,15 @@ jobs:
           pattern: screenshots-*
           path: artifacts
 
+      # Data too: written by the author of the PR, so it never makes a frame pass (see EditorPictureJudge.cs)
+      - uses: ./.github/actions/vision-change
+
       - name: Re-judge deferred frames (vision tiebreak)
         id: gate
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY_SCREENSHOTS }}
           STRIDE_VISION_USAGE_FILE: ${{ runner.temp }}/vision-usage.tsv
+          STRIDE_VISION_CHANGE_FILE: ${{ runner.temp }}/vision-change.json
           DOTNET_NUGET_SIGNATURE_VERIFICATION: "false"
           # Event data through the environment, never spliced into the script
           RUN_ID: ${{ github.event.workflow_run.id }}
@@ -162,12 +178,15 @@ jobs:
           done
 
           # Editor captures → per-DPI editor baselines (the capture dir name encodes the DPI bucket,
-          # e.g. ui-test-out-dpi100 → tests/editor/Stride.Editor.Wpf.Tests/baselines/dpi100). Uses the editor vision prompt.
+          # e.g. ui-test-out-dpi100 → tests/editor/Stride.Editor.Wpf.Tests/baselines/dpi100). Claude says why a
+          # picture differs, and only a random difference passes.
           # An older base branch has them in tests/editor/Stride.Editor.Tests/baselines or tests/editor/baselines
           # (master-4.4).
           editor_baselines=tests/editor/Stride.Editor.Wpf.Tests/baselines
           [ -d "$golds/$editor_baselines" ] || editor_baselines=tests/editor/Stride.Editor.Tests/baselines
           [ -d "$golds/$editor_baselines" ] || editor_baselines=tests/editor/baselines
+          editor_cli="$cli"
+          [ ! -d comparator-4.4 ] || editor_cli="comparator-4.4/sources/tests/Stride.ScreenshotComparator.VisionGate/Stride.ScreenshotComparator.VisionGate.csproj"
           for d in artifacts/*/ui-test-out-dpi*; do
             [ -d "$d" ] || continue
             dpi="${d##*ui-test-out-}"   # ui-test-out-dpi100 → dpi100
@@ -179,7 +198,7 @@ jobs:
             fi
             captured=true
             echo "::group::vision gate over $d (baseline dpi=$dpi)"
-            dotnet run --project "$cli" -nr:false -v:m -p:WarningLevel=0 -- \
+            dotnet run --project "$editor_cli" -nr:false -v:m -p:WarningLevel=0 -- \
               --new "$d" --baseline "$golds/$editor_baselines/$dpi" --prompt editor "${report[@]}" \
               --baseline-url "$golds_url/$editor_baselines/$dpi" || rc=1
             echo "::endgroup::"
