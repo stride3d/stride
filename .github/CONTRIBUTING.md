@@ -70,6 +70,16 @@ right away, even on a draft; every push re-runs all applied suites (on a draft, 
 Each suite posts a status on the PR as soon as it starts, and its result when it ends:
 `EndUser-Suite`, `GameStudio-Screenshots-Suite`, `GameStudio-Avalonia-Screenshots-Suite`, `iOS-Suite` and `Android-Suite`.
 
+## Updating the contributors list
+
+The contributor table in [README.md](../README.md#contributors) is generated from [.all-contributorsrc](../.all-contributorsrc) by `all-contributors-cli`. Use the [Contributors: Add](workflows/contributors-add.yml) workflow to update both files; don't edit the generated section of the README by hand.
+
+Run the workflow from Actions, selecting "Contributors: Add" and entering one or more commands separated by semicolons in `commands`, for example `@user1 code; @user2 code, doc`. Maintainers can also comment `/contributor add @user1 code` on issue #1226, one command per line. The workflow creates a pull request with the updated `.all-contributorsrc` and README table.
+
+Wait for that pull request to be merged before running the workflow again. Each run starts from the current default branch, so a second run while an earlier pull request is still open edits the same lines and conflicts. Batch contributors in one run instead: add, merge, add next.
+
+If a conflicting pull request was already created, close it and delete its `all-contributors/...` branch, then run the workflow again. This is the workaround for the upstream conflict bug tracked in [all-contributors/all-contributors#661](https://github.com/all-contributors/all-contributors/issues/661).
+
 ## Earn Money by Contributing
 
 If you are a developer with solid experience in C#, rendering techniques, or game development, we want to hire you! We have allocated funds from supporters on [Open Collective](https://opencollective.com/stride3d) and can pay for work on certain projects. [More information is available here](https://doc.stride3d.net/latest/en/contributors/engine/bug-bounties.html).
