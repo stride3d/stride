@@ -28,6 +28,24 @@ namespace Stride.Assets.Tests
         }
 
         [Fact]
+        public void LowercaseFoldersKeepTheirNamesWithoutReservedTypeWarnings()
+        {
+            var result = Run([Asset("brick/nested/Ground.sdtex")], source: "public class usertype { }");
+
+            Assert.Contains("internal static partial class brick", result.Source);
+            Assert.Contains("internal static partial class nested", result.Source);
+            Assert.Contains("UrlReference<global::Stride.Graphics.Texture> Ground", result.Source);
+            Assert.Contains("\"/MyGame/brick/nested/Ground\"", result.Source);
+            AssertCompiles(result);
+
+            // CS8981 is enabled by warning wave 7, not the default warning level 4.
+            var output = (CSharpCompilation)result.Output;
+            output = output.WithOptions(output.Options.WithWarningLevel(7));
+            var warning = Assert.Single(output.GetDiagnostics().Where(diagnostic => diagnostic.Id == "CS8981"));
+            Assert.Equal("usertype", warning.Location.SourceTree!.GetText().ToString(warning.Location.SourceSpan));
+        }
+
+        [Fact]
         public void AssetPathsAreUriEscapedBeforePipeDelimited()
         {
             var result = Run([Asset(@"folder|name\Ground texture.sdtex")]);
