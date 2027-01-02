@@ -22,7 +22,7 @@ namespace Stride.Games
         event EventHandler<EventArgs> Deactivated;
 
         /// <summary>
-        /// Occurs when [exiting].
+        /// Occurs when the game ends, after its last frame.
         /// </summary>
         event EventHandler<EventArgs> Exiting;
 

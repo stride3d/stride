@@ -30,11 +30,7 @@ namespace Stride.Graphics.Regression
         {
             base.OnRun();
 
-            if (Game == null) // application can be restarted
-            {
-                Game = GameToStart;
-                Game.Exiting += Game_Exiting;
-            }
+            Game ??= GameToStart; // application can be restarted
             Game.Run(GameContext);
         }
 
@@ -63,7 +59,7 @@ namespace Stride.Graphics.Regression
 
         private void RequestExit()
         {
-            // Game_Exiting → Finish() finishes the activity once the game loop honors the exit.
+            // SDL finishes the activity once Game.Run returns.
             Game?.Exit();
         }
 
@@ -72,11 +68,6 @@ namespace Stride.Graphics.Regression
             private readonly AndroidGameTestActivity activity;
             public BackInvokedCallback(AndroidGameTestActivity activity) => this.activity = activity;
             public void OnBackInvoked() => activity.RequestExit();
-        }
-
-        void Game_Exiting(object sender, EventArgs e)
-        {
-            Finish();
         }
 
         protected override void OnDestroy()

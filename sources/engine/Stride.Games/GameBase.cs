@@ -51,7 +51,6 @@ namespace Stride.Games
         private bool isStarted;
         private bool isInRun;
         private bool isWindowClosed;
-        private bool hasRaisedExiting;
         private bool isTicking;
         private bool suppressDraw;
         private bool beginDrawOk;
@@ -129,7 +128,7 @@ namespace Stride.Games
         public event EventHandler<EventArgs> Deactivated;
 
         /// <summary>
-        /// Occurs when [exiting].
+        /// Occurs when the game ends, after its last frame.
         /// </summary>
         public event EventHandler<EventArgs> Exiting;
 
@@ -534,7 +533,7 @@ namespace Stride.Games
         }
 
         /// <summary>
-        /// Ends a game that <see cref="Start"/> started: closes its window and calls <see cref="EndRun"/>.
+        /// Ends a game that <see cref="Start"/> started: closes its window, calls <see cref="EndRun"/> and raises <see cref="Exiting"/>.
         /// </summary>
         /// <remarks>
         /// Call it between two ticks: code that runs in a frame calls <see cref="Exit"/> instead. <br/>
@@ -546,25 +545,23 @@ namespace Stride.Games
                 return;
 
             isStarted = false;
-
-            if (Context.IsUserManagingRun)
-            {
-                IsExiting = true;
-                EndUserManagedRun();
-                return;
-            }
+            IsExiting = true;
 
             try
             {
-                if (!isWindowClosed)
+                if (!Context.IsUserManagingRun && !isWindowClosed)
                     Window.Close();
 
-                EndRun();
+                // Not running when the initialization failed, and BeginRun was not called
+                if (IsRunning)
+                    EndRun();
             }
             finally
             {
                 IsRunning = false;
             }
+
+            OnExiting(this, EventArgs.Empty);
         }
 
         /// <summary>
@@ -639,7 +636,7 @@ namespace Stride.Games
         {
             if (Context.IsUserManagingRun && IsExiting)
             {
-                EndUserManagedRun();
+                Stop();
                 return false;
             }
 
@@ -666,7 +663,7 @@ namespace Stride.Games
 
             if (Context.IsUserManagingRun && IsExiting)
             {
-                EndUserManagedRun();
+                Stop();
                 return false;
             }
 
@@ -857,21 +854,6 @@ namespace Stride.Games
                         EndDraw(drawFrame && !IsExiting);
                     }
                 }
-            }
-        }
-
-        private void EndUserManagedRun()
-        {
-            if (IsRunning)
-            {
-                EndRun();
-                IsRunning = false;
-            }
-
-            if (!hasRaisedExiting)
-            {
-                hasRaisedExiting = true;
-                OnExiting(this, EventArgs.Empty);
             }
         }
 
@@ -1092,7 +1074,7 @@ namespace Stride.Games
         }
 
         /// <summary>
-        /// Raises an Exiting event. Override this method to add code to handle when the game is exiting.
+        /// Raises the <see cref="Exiting"/> event. Override this method to add code that runs when the game ends, after <see cref="EndRun"/>.
         /// </summary>
         /// <param name="sender">The Game.</param>
         /// <param name="args">Arguments for the Exiting event.</param>
