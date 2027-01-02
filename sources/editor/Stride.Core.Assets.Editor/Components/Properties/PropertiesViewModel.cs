@@ -185,11 +185,7 @@ public abstract class PropertiesViewModel : DispatcherViewModel
         }
 
         // Wait for current transactions or undo/redo to complete before continuing.
-        var undoRedoService = ServiceProvider.TryGet<IUndoRedoService>();
-        if (undoRedoService != null)
-        {
-            await Task.WhenAll(undoRedoService.TransactionCompletion, undoRedoService.UndoRedoCompletion);
-        }
+        await CurrentChangesCompletion();
 
         ++currentToken;
         var localToken = currentToken;
@@ -223,7 +219,10 @@ public abstract class PropertiesViewModel : DispatcherViewModel
             FallbackMessage = Tr._p("Properties", "Loading properties...");
             var newViewModel = await InitializeViewModel(Selection, localToken);
             if (localToken != currentToken)
+            {
+                newViewModel?.Destroy();
                 return null;
+            }
 
             ViewModel = newViewModel;
             CanDisplayProperties = true;
@@ -255,19 +254,38 @@ public abstract class PropertiesViewModel : DispatcherViewModel
         }).Forget();
     }
 
-    private Task<GraphViewModel?> InitializeViewModel(IReadOnlyCollection<IPropertyProviderViewModel> objects, int localToken)
+    private Task CurrentChangesCompletion()
     {
-        return Task.Run(() =>
+        var undoRedoService = ServiceProvider.TryGet<IUndoRedoService>();
+        return undoRedoService != null ? Task.WhenAll(undoRedoService.TransactionCompletion, undoRedoService.UndoRedoCompletion) : Task.CompletedTask;
+    }
+
+    private async Task<GraphViewModel?> InitializeViewModel(IReadOnlyCollection<IPropertyProviderViewModel> objects, int localToken)
+    {
+        while (localToken == currentToken)
         {
+            using var build = new BackgroundPresenterBuild();
             GraphViewModel? newViewModel = null;
-            if (currentToken == localToken)
+            try
             {
-                lock (lockObject)
+                newViewModel = await Task.Run(() =>
                 {
-                    newViewModel = GraphViewModel.Create(ServiceProvider, objects);
-                }
+                    lock (lockObject)
+                    {
+                        return localToken == currentToken ? build.Run(() => GraphViewModel.Create(ServiceProvider, objects)) : null;
+                    }
+                });
+                if (localToken == currentToken && build.TryTakeOver())
+                    return newViewModel;
             }
-            return newViewModel;
-        });
+            catch (Exception) when (localToken != currentToken || build.IsOutOfDate)
+            {
+                // The objects changed while the build read them
+            }
+
+            newViewModel?.Destroy();
+            await CurrentChangesCompletion();
+        }
+        return null;
     }
 }

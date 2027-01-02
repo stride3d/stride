@@ -10,6 +10,7 @@ namespace Stride.Core.Presentation.Quantum.Presenters;
 public abstract class NodePresenterBase : IInitializingNodePresenter
 {
     private readonly INodePresenterFactoryInternal factory;
+    private readonly BackgroundPresenterBuild? backgroundBuild;
     private readonly List<INodePresenter> children = [];
     private HashSet<INodePresenter>? dependencies;
     // The dependencies added by AddDependency: any change of theirs refreshes this node
@@ -20,6 +21,7 @@ public abstract class NodePresenterBase : IInitializingNodePresenter
         this.factory = factory ?? throw new ArgumentNullException(nameof(factory));
         Parent = parent;
         PropertyProvider = propertyProvider;
+        backgroundBuild = BackgroundPresenterBuild.Register(this);
     }
 
     public void Dispose()
@@ -144,6 +146,13 @@ public abstract class NodePresenterBase : IInitializingNodePresenter
 
         Subscribe(node);
     }
+
+    /// <summary>
+    /// Gets whether this presenter must not react to a change of its node, because another thread is still building its tree.
+    /// </summary>
+    /// <remarks>Every handler of a node event calls it first: it also makes the build start again with the new value.</remarks>
+    /// <seealso cref="BackgroundPresenterBuild"/>
+    protected bool DeferChange() => backgroundBuild?.DeferChange() ?? false;
 
     protected void Refresh()
     {

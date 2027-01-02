@@ -139,11 +139,17 @@ public class VirtualNodePresenter : NodePresenterBase
 
     private void AssociatedNodeChanging(object? sender, INodeChangeEventArgs e)
     {
+        if (DeferChange())
+            return;
+
         RaiseNodeChanging(e.NewValue, e.ChangeType, (e as ItemChangeEventArgs)?.Index ?? NodeIndex.Empty);
     }
 
     private void AssociatedNodeChanged(object? sender, INodeChangeEventArgs e)
     {
+        if (DeferChange())
+            return;
+
         RaiseNodeChanged(e.OldValue, e.ChangeType, (e as ItemChangeEventArgs)?.Index ?? NodeIndex.Empty);
     }
 

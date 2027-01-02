@@ -10,6 +10,8 @@ public class MemberNodePresenter : NodePresenterBase
 {
     protected readonly IMemberNode Member;
     private readonly List<Attribute> memberAttributes = [];
+    // The target whose items this presenter follows: the member can have another one already when its change was deferred
+    private IObjectNode? followedTarget;
 
     public MemberNodePresenter(INodePresenterFactoryInternal factory, IPropertyProviderViewModel? propertyProvider, INodePresenter parent, IMemberNode member)
         : base(factory, propertyProvider, parent)
@@ -26,11 +28,7 @@ public class MemberNodePresenter : NodePresenterBase
         member.ValueChanging += OnMemberChanging;
         member.ValueChanged += OnMemberChanged;
 
-        if (member.Target != null)
-        {
-            member.Target.ItemChanging += OnItemChanging;
-            member.Target.ItemChanged += OnItemChanged;
-        }
+        FollowTarget(member.Target);
         var displayAttribute = memberAttributes.OfType<DisplayAttribute>().FirstOrDefault();
         Order = displayAttribute?.Order ?? member.MemberDescriptor.Order;
 
@@ -44,11 +42,7 @@ public class MemberNodePresenter : NodePresenterBase
         {
             Member.ValueChanging -= OnMemberChanging;
             Member.ValueChanged -= OnMemberChanged;
-            if (Member.Target != null)
-            {
-                Member.Target.ItemChanging -= OnItemChanging;
-                Member.Target.ItemChanged -= OnItemChanged;
-            }
+            FollowTarget(null);
         }
     }
 
@@ -142,6 +136,9 @@ public class MemberNodePresenter : NodePresenterBase
 
     private void OnMemberChanging(object? sender, MemberNodeChangeEventArgs e)
     {
+        if (DeferChange())
+            return;
+
         if (IsValueOnlyChange(e))
         {
             RaiseValueOnlyChanging(Value);
@@ -149,15 +146,14 @@ public class MemberNodePresenter : NodePresenterBase
         }
 
         RaiseValueChanging(Value);
-        if (Member.Target != null)
-        {
-            Member.Target.ItemChanging -= OnItemChanging;
-            Member.Target.ItemChanged -= OnItemChanged;
-        }
+        FollowTarget(null);
     }
 
     private void OnMemberChanged(object? sender, MemberNodeChangeEventArgs e)
     {
+        if (DeferChange())
+            return;
+
         if (IsValueOnlyChange(e))
         {
             RaiseValueOnlyChanged(Value);
@@ -165,21 +161,23 @@ public class MemberNodePresenter : NodePresenterBase
         }
 
         Refresh();
-        if (Member.Target != null)
-        {
-            Member.Target.ItemChanging += OnItemChanging;
-            Member.Target.ItemChanged += OnItemChanged;
-        }
+        FollowTarget(Member.Target);
         RaiseValueChanged(Value);
     }
 
     private void OnItemChanging(object? sender, ItemChangeEventArgs e)
     {
+        if (DeferChange())
+            return;
+
         RaiseValueChanging(Value);
     }
 
     private void OnItemChanged(object? sender, ItemChangeEventArgs e)
     {
+        if (DeferChange())
+            return;
+
         // An item of the collection whose value only changed updates its own presenter: the collection keeps its items
         if (IsValueOnlyItemChange(Member.Target, e))
         {
@@ -189,6 +187,21 @@ public class MemberNodePresenter : NodePresenterBase
 
         Refresh();
         RaiseValueChanged(Value);
+    }
+
+    private void FollowTarget(IObjectNode? target)
+    {
+        if (followedTarget != null)
+        {
+            followedTarget.ItemChanging -= OnItemChanging;
+            followedTarget.ItemChanged -= OnItemChanged;
+        }
+        followedTarget = target;
+        if (followedTarget != null)
+        {
+            followedTarget.ItemChanging += OnItemChanging;
+            followedTarget.ItemChanged += OnItemChanged;
+        }
     }
 
     private bool IsValueOnlyChange(MemberNodeChangeEventArgs e)
