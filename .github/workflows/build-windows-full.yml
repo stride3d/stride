@@ -55,3 +55,14 @@ jobs:
       # A game compiled against one graphics API's Stride.Graphics runs on the others: the build above has the three
       - name: Check that the graphics APIs have the same Stride.Graphics API
         run: ./build/check-graphics-api-compat.ps1 -Configuration ${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
+      # Not in Stride.slnx, to keep the local full builds short
+      - name: Build the WinUI sample
+        run: |
+          dotnet build sources/plugins/Embedding/Stride.WinUI.slnx `
+            -nr:false `
+            -v:m -p:WarningLevel=0 `
+            -p:Configuration=${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }} `
+            -p:StridePlatforms=Windows `
+            -p:StrideGraphicsApis=All `
+            -p:StrideSkipUnitTests=true `
+            -p:StrideSkipAutoPack=true
