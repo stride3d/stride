@@ -387,27 +387,22 @@ partial class PackageSession
     // Loads a dev-redirect stub from its source tree. A plain version (4.4.0) also matches this checkout's dev stub (4.4.0-devN).
     private StandalonePackage? TryLoadDevRedirectPackage(string name, PackageVersion version, ILogger log)
     {
-        var directory = FindStorePackageDirectory(name, version, out var packageFile);
-        if (directory is null && string.IsNullOrEmpty(version.SpecialVersion))
+        var storePackage = PackageStore.Instance.FindLocalPackage(name, new PackageVersionRange(version));
+        if (storePackage is null && string.IsNullOrEmpty(version.SpecialVersion))
         {
             var devVersion = new PackageVersion(StrideVersion.NuGetVersion);
             if (devVersion.Version == version.Version && devVersion.SpecialVersion.StartsWith("dev", StringComparison.Ordinal))
-                directory = FindStorePackageDirectory(name, devVersion, out packageFile);
+                storePackage = PackageStore.Instance.FindLocalPackage(name, new PackageVersionRange(devVersion));
         }
-        if (directory is null)
+        if (storePackage is null)
             return null;
-        var projectFile = Path.Combine(directory, name + ".csproj");
-        var manifestFile = File.Exists(projectFile) ? FindDevRedirectManifest(projectFile) : null;
-        return manifestFile is not null ? LoadDevRedirectPackage(log, packageFile, projectFile, manifestFile, name, version) : null;
-    }
-
-    // The store directory of the package at exactly that version (a dev-redirect stub resolves to its source tree),
-    // and its sdpkg when it has one
-    private static string? FindStorePackageDirectory(string name, PackageVersion version, out string? packageFile)
-    {
-        var range = new PackageVersionRange(version);
-        packageFile = PackageStore.Instance.GetPackageFileName(name, range)?.ToOSPath();
-        return packageFile is not null ? Path.GetDirectoryName(packageFile) : PackageStore.Instance.GetPackageDirectory(name, range)?.ToOSPath();
+        // A dev-redirect stub resolves to its source tree
+        var directory = PackageStore.Instance.GetPackageDirectory(storePackage);
+        var projectFile = Path.Combine(directory.ToOSPath(), name + ".csproj");
+        var manifestFile = File.Exists(projectFile) ? FindDevRedirectManifest(projectFile, storePackage.Path, out _) : null;
+        return manifestFile is not null
+            ? LoadDevRedirectPackage(log, PackageStore.FindPackageFile(directory, name)?.ToOSPath(), projectFile, manifestFile, name, version)
+            : null;
     }
 
     private StandalonePackage LoadDevRedirectPackage(ILogger log, string? packageFile, string projectFile, string manifestFile, string name, PackageVersion version)
@@ -445,7 +440,8 @@ partial class PackageSession
         if (directory is null)
             return null;
         var projectFile = Path.Combine(directory.ToOSPath(), dependency.Name + ".csproj");
-        var manifestFile = File.Exists(projectFile) ? FindDevRedirectManifest(projectFile) : null;
+        var isStubConfiguration = false;
+        var manifestFile = File.Exists(projectFile) ? FindDevRedirectManifest(projectFile, dependency.PackageDirectory, out isStubConfiguration) : null;
         if (manifestFile is null)
             return null;
 
@@ -470,7 +466,7 @@ partial class PackageSession
         };
         package.SetCompanionDeclarations(manifest, Path.GetDirectoryName(manifestFile)!);
         var container = new StandalonePackage(package) { IsDependencyPackage = true, IsDevRedirectPackage = true };
-        container.Assemblies.AddRange(WithDevBuildAssemblies(dependency.Assemblies, manifest, manifestFile));
+        container.Assemblies.AddRange(WithDevBuildAssemblies(dependency.Assemblies, isStubConfiguration ? manifest : null, manifestFile));
         package.State = PackageState.DependenciesReady;
         return container;
     }
