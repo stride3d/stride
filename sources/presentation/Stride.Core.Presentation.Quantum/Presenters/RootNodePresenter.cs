@@ -108,11 +108,17 @@ public class RootNodePresenter : NodePresenterBase
 
     private void OnItemChanging(object? sender, ItemChangeEventArgs e)
     {
+        if (DeferChange())
+            return;
+
         RaiseValueChanging(Value);
     }
 
     private void OnItemChanged(object? sender, ItemChangeEventArgs e)
     {
+        if (DeferChange())
+            return;
+
         // An item whose value only changed updates its own presenter: the collection keeps its items
         if (IsValueOnlyItemChange(RootNode, e))
         {

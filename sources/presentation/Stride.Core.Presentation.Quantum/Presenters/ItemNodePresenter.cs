@@ -152,7 +152,7 @@ public class ItemNodePresenter : NodePresenterBase
         // The presenter can be disposed while the event is still being dispatched (its parent disposes its
         // children before the handlers of the other subscribers run): a disposed presenter must not react
         // to the remaining handlers, nor re-subscribe to a new item.
-        if (isDisposed || !IsValidChange(e))
+        if (isDisposed || !IsValidChange(e) || DeferChange())
             return;
         if (IsValueOnlyChange(e))
         {
@@ -164,7 +164,7 @@ public class ItemNodePresenter : NodePresenterBase
 
     private void OnItemChanged(object? sender, ItemChangeEventArgs e)
     {
-        if (isDisposed || !IsValidChange(e))
+        if (isDisposed || !IsValidChange(e) || DeferChange())
         {
             return;
         }
@@ -230,13 +230,13 @@ public class ItemNodePresenter : NodePresenterBase
 
     private void OnNestedItemChanging(object? sender, ItemChangeEventArgs e)
     {
-        if (!isDisposed)
+        if (!isDisposed && !DeferChange())
             RaiseValueChanging(Value);
     }
 
     private void OnNestedItemChanged(object? sender, ItemChangeEventArgs e)
     {
-        if (isDisposed)
+        if (isDisposed || DeferChange())
             return;
         // An item of the nested collection whose value only changed updates its own presenter
         if (IsValueOnlyItemChange(parentingNode, e))
