@@ -23,8 +23,8 @@ The sample, `Stride.WinUI.Sample`, isn't in `Stride.slnx`: open `sources/plugins
 ### How it works
 
 - `GameHost`, in `sources/plugins/Embedding/Shared` and compiled into each host assembly, owns the game thread and starts, stops and disposes the game. The view only gives it the panel and the input, through `IGameHostView` and `IGameHostInput`.
-- The game loop runs on a background thread. The UI thread only takes snapshots of the panel (size, composition scale, focus, visibility) and raises `ISwapChainPanelProvider.SizeChanged` and `FocusChanged`. `GameWindowWinUI3` raises `ClientSizeChanged` for a new size on the game thread, before the next frame, as the other game windows do.
-- `GameContextWinUI3` and `GameWindowWinUI3` (in `Stride.Games`) connect the provider to the graphics device. The Direct3D presenter creates a composition swap chain (`CreateSwapChainForComposition`) for this context, hands it to the panel through `ISwapChainPanelProvider.SetSwapChain`, and applies the inverse of the composition scale with `SetMatrixTransform`, so the back buffer has the panel's size in pixels.
+- The game loop runs on a background thread. The UI thread only takes snapshots of the panel (size, composition scale, focus, visibility) and raises `IHostSurface.SizeChanged` and `FocusChanged`. `GameWindowHosted` raises `ClientSizeChanged` for a new size on the game thread, before the next frame, as the other game windows do.
+- `GameContextHosted` and `GameWindowHosted` (in `Stride.Games`) connect the provider to the graphics device. The Direct3D presenter creates a composition swap chain (`CreateSwapChainForComposition`) for an `ISwapChainPanelProvider`, hands it to the panel through `ISwapChainPanelProvider.SetSwapChain`, and applies the inverse of the composition scale with `SetMatrixTransform`, so the back buffer has the panel's size in pixels.
 - `ISwapChainPanelProvider.SetSwapChain` runs on the UI thread: the game thread waits for it when it attaches a swap chain, and doesn't wait when it detaches one.
 - `GameHost` adds a game system that runs on the game thread before the input system (`InputSystem.DefaultUpdateOrder - 1`). It stops the game when the view asked for it, and moves the pointer and keyboard events that `WinUIInputBridge` queued on the UI thread into a simulated input source.
 
@@ -36,7 +36,7 @@ UI events run on the UI thread, and the scene runs on the game thread. Changing 
 
 - Input is mouse and keyboard only: touch and pen arrive as the left mouse button, and there's no text input for `EditText`.
 - The simulated mouse has a surface of 1 × 1, so `Input.AbsoluteMousePosition` and `Input.AbsoluteMouseDelta` are in 0..1 units, like `Input.MousePosition`, not in pixels.
-- Direct3D 11 and 12 only: a `SwapChainPanel` takes a DXGI swap chain, so Vulkan throws an error for this context.
+- Direct3D 11 and 12 only: a `SwapChainPanel` takes a DXGI swap chain, so Vulkan throws an error for it.
 - The swap chain is opaque and has no MSAA: render to a multisampled target and resolve it instead.
 - `IsMouseVisible` and locking the mouse position don't change the cursor.
 
@@ -54,6 +54,19 @@ The control has the same members as the WinUI 3 one: `GameStarted`, `GameStopped
 - **Android**: `StrideSurfaceView`, a `SurfaceView` that gives its `ANativeWindow` to the game through `INativeSurfaceProvider`. The Vulkan presenter creates the surface with `VK_KHR_android_surface`.
 - **iOS**: `StrideMetalView`, a `UIView` whose layer is a `CAMetalLayer`. The Vulkan presenter creates the surface with `VK_EXT_metal_surface` (MoltenVK), and creates and destroys the surface and the swap chain on the main thread: MoltenVK changes the layer and observes its view there, which UIKit only allows on the main thread. The sample sets `StrideUISceneManifest` to `false`: Stride then doesn't add its UIKit scene manifest, and MAUI keeps the app lifecycle.
 
-The Android and iOS views run their game in the same `GameHost` as the WinUI 3 view. `GameContextNativeSurface` and `GameWindowNativeSurface` (in `Stride.Games`) give the surface size, visibility and focus to the game loop. The game doesn't draw while the surface is gone (Android) or the app is inactive (iOS). When the native view gives a new surface, the Vulkan presenter recreates its surface and swap chain at the next frame, without restarting the game. Touches go through `TouchInputBridge`: each finger is a pointer, and the first finger also drives the left mouse button. As in the WinUI 3 view, the simulated devices have a surface of 1 × 1, so absolute positions are in 0..1 units too.
+The Android and iOS views run their game in the same `GameHost` as the WinUI 3 view. `GameContextHosted` and `GameWindowHosted` (in `Stride.Games`), also the same as for WinUI 3, give the surface size, visibility and focus to the game loop. The game doesn't draw while the surface is gone (Android) or the app is inactive (iOS). When the native view gives a new surface, the Vulkan presenter recreates its surface and swap chain at the next frame, without restarting the game. Touches go through `TouchInputBridge`: each finger is a pointer, and the first finger also drives the left mouse button. As in the WinUI 3 view, the simulated devices have a surface of 1 × 1, so absolute positions are in 0..1 units too.
 
 The MAUI projects need the `maui` workload, so they're not in `Stride.slnx`: build them and the sample with `sources/plugins/Embedding/Stride.Maui.slnx`.
+
+## Another UI framework
+
+The engine doesn't know the UI framework. It gets an `IHostSurface`, with the size, the visibility and the focus of the view, that also implements one of these two interfaces:
+
+- `ISwapChainPanelProvider`: a panel that takes a DXGI swap chain, for Direct3D 11 and 12.
+- `INativeSurfaceProvider`: an `ANativeWindow` on Android or a `CAMetalLayer` on iOS, for Vulkan.
+
+A view that can give one of them runs a game with `game.Run(new GameContextHosted(surface))`, without a change in the engine. What the host does itself, as `GameHost` does for the views above:
+
+- `Run` returns when the game exits, so the host calls it on a thread of its own. The surface moves the calls that the UI framework only allows on its UI thread, such as `SetSwapChain`, to that thread.
+- A hosted game has no built-in input source. The host adds its own to `game.Input.Sources`, for example an `InputSourceSimulated`. `game.Input` is null until the game initializes, so `GameHost` adds the source from a game system, on the game thread.
+- A game without the focus runs at a lower rate. Set `game.TreatNotFocusedLikeMinimized` to `false` to keep its frame rate while another control has the focus.

@@ -10,16 +10,11 @@ using Stride.Graphics;
 namespace Stride.Games;
 
 /// <summary>
-/// A <see cref="GameWindow"/> that renders into a native platform view.
+/// A <see cref="GameWindow"/> that renders into a view of a UI framework, which decides its size and visibility.
 /// </summary>
-internal sealed class GameWindowNativeSurface : GameWindow<INativeSurfaceProvider>
+internal sealed class GameWindowHosted : GameWindow<IHostSurface>
 {
-    private const int DefaultWidth = 800;
-    private const int DefaultHeight = 480;
-
-    private INativeSurfaceProvider surface;
-    private int requestedWidth;
-    private int requestedHeight;
+    private IHostSurface surface;
     private bool isMouseVisible = true;
     private volatile bool focused;
     private int sizeChangedPending;
@@ -36,23 +31,16 @@ internal sealed class GameWindowNativeSurface : GameWindow<INativeSurfaceProvide
         {
             var width = surface?.Width ?? 0;
             var height = surface?.Height ?? 0;
-            if (width <= 0 || height <= 0)
-            {
-                width = requestedWidth > 0 ? requestedWidth : DefaultWidth;
-                height = requestedHeight > 0 ? requestedHeight : DefaultHeight;
-            }
-
-            return new Rectangle(0, 0, width, height);
+            return width > 0 && height > 0 ? new Rectangle(0, 0, width, height) : Rectangle.Empty;
         }
     }
 
     public override DisplayOrientation CurrentOrientation => DisplayOrientation.Default;
 
-    public override bool IsMinimized => surface == null
-        || surface.NativeSurface == IntPtr.Zero
-        || surface.Width <= 0
-        || surface.Height <= 0
-        || !surface.IsVisible;
+    // A native surface can be gone while its view keeps its size, and iOS ends an app that draws in the background.
+    // A swap-chain panel keeps its swap chain while it is hidden, so it only needs a size.
+    public override bool IsMinimized => surface is not { Width: > 0, Height: > 0 }
+        || (surface is INativeSurfaceProvider native && (native.NativeSurface == IntPtr.Zero || !native.IsVisible));
 
     public override bool Focused => focused;
 
@@ -62,9 +50,10 @@ internal sealed class GameWindowNativeSurface : GameWindow<INativeSurfaceProvide
         set => isMouseVisible = value;
     }
 
+    // Read each time: on Android and iOS, the native surface can change or go away while the game runs
     public override WindowHandle NativeWindow => surface == null
         ? null
-        : new WindowHandle(AppContextType.NativeSurface, surface, surface.NativeSurface);
+        : new WindowHandle(AppContextType.Hosted, surface, (surface as INativeSurfaceProvider)?.NativeSurface ?? IntPtr.Zero);
 
     public override bool Visible
     {
@@ -102,20 +91,21 @@ internal sealed class GameWindowNativeSurface : GameWindow<INativeSurfaceProvide
     {
     }
 
-    protected override void Initialize(GameContext<INativeSurfaceProvider> context)
+    protected override void Initialize(GameContext<IHostSurface> context)
     {
         surface = context.Control ?? throw new ArgumentNullException(nameof(context.Control));
-        requestedWidth = context.RequestedWidth;
-        requestedHeight = context.RequestedHeight;
         focused = surface.IsFocused;
         surface.SizeChanged += OnSurfaceSizeChanged;
         surface.FocusChanged += OnSurfaceFocusChanged;
+
+        // The device starts with the preferred back buffer size, which can differ from the size of the view:
+        // the first iteration of Run applies the size of the view
+        sizeChangedPending = 1;
     }
 
     internal override void Resize(int width, int height)
     {
-        requestedWidth = width;
-        requestedHeight = height;
+        // The size follows the layout of the view.
     }
 
     internal override void Run()
@@ -127,7 +117,7 @@ internal sealed class GameWindowNativeSurface : GameWindow<INativeSurfaceProvide
 
         while (!Exiting)
         {
-            if (Interlocked.Exchange(ref sizeChangedPending, 0) != 0 && surface is { Width: > 0, Height: > 0 })
+            if (Interlocked.Exchange(ref sizeChangedPending, 0) != 0)
                 OnClientSizeChanged(this, EventArgs.Empty);
 
             RunCallback?.Invoke();
@@ -157,7 +147,8 @@ internal sealed class GameWindowNativeSurface : GameWindow<INativeSurfaceProvide
 
     private void OnSurfaceFocusChanged(object sender, EventArgs e)
     {
-        // An embedded game keeps running while the host view does not have focus.
+        // An embedded game keeps running while the host view does not have focus,
+        // so focus only updates Window.Focused and does not deactivate the game.
         focused = surface?.IsFocused ?? false;
     }
 }

@@ -42,8 +42,7 @@ namespace Stride.Input
                         return new InputSourceWinforms(((GameContextWinforms)context).Control);
                     goto default;
 #endif
-                case AppContextType.WinUI3:
-                case AppContextType.NativeSurface:
+                case AppContextType.Hosted:
                 case AppContextType.Headless:
                     return null; // No platform source: headless has no input, and an embedding host adds a simulated source
                 default:

@@ -100,23 +100,23 @@ public sealed class StrideSurfaceView : SurfaceView, ISurfaceHolderCallback, INa
         set => host.InitializeDatabase = value;
     }
 
-    int INativeSurfaceProvider.Width => SurfaceWidth;
+    int IHostSurface.Width => SurfaceWidth;
 
-    int INativeSurfaceProvider.Height => SurfaceHeight;
+    int IHostSurface.Height => SurfaceHeight;
 
-    bool INativeSurfaceProvider.IsVisible => isVisible;
+    bool IHostSurface.IsVisible => isVisible;
 
-    bool INativeSurfaceProvider.IsFocused => isFocused;
+    bool IHostSurface.IsFocused => isFocused;
 
     IntPtr INativeSurfaceProvider.NativeSurface => NativeSurface;
 
-    event EventHandler INativeSurfaceProvider.SizeChanged
+    event EventHandler IHostSurface.SizeChanged
     {
         add => sizeChanged += value;
         remove => sizeChanged -= value;
     }
 
-    event EventHandler INativeSurfaceProvider.FocusChanged
+    event EventHandler IHostSurface.FocusChanged
     {
         add => focusChanged += value;
         remove => focusChanged -= value;
@@ -292,7 +292,7 @@ public sealed class StrideSurfaceView : SurfaceView, ISurfaceHolderCallback, INa
         });
     }
 
-    GameContext IGameHostView.CreateGameContext(int width, int height) => new GameContextNativeSurface(this, width, height);
+    GameContext IGameHostView.CreateGameContext() => new GameContextHosted(this);
 
     void IGameHostView.PostToUIThread(Action action) => Microsoft.Maui.ApplicationModel.MainThread.BeginInvokeOnMainThread(action);
 

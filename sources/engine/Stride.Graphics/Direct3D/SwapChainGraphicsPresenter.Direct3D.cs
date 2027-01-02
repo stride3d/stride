@@ -75,7 +75,7 @@ namespace Stride.Graphics
         // We assume a minimum of IDXGISwapChain1 support (DXGI 1.2, Windows 7+)
         private IDXGISwapChain1* swapChain;
 
-        private bool IsWinUI3SwapChain => Description.DeviceWindowHandle?.Context == Games.AppContextType.WinUI3;
+        private bool IsWinUI3SwapChain => Description.DeviceWindowHandle?.NativeWindow is ISwapChainPanelProvider;
         private uint swapChainVersion;
         private float winUI3TransformScaleX = float.NaN;
         private float winUI3TransformScaleY = float.NaN;
@@ -468,8 +468,7 @@ namespace Stride.Graphics
             backBuffer.OnDestroyed(immediately);
             backBuffer.LifetimeState = GraphicsResourceLifetimeState.Destroyed;
 
-            if (Description.DeviceWindowHandle?.Context == Games.AppContextType.WinUI3
-                && Description.DeviceWindowHandle.NativeWindow is ISwapChainPanelProvider panel)
+            if (Description.DeviceWindowHandle?.NativeWindow is ISwapChainPanelProvider panel)
             {
                 panel.SetSwapChain(IntPtr.Zero);
             }
@@ -627,6 +626,9 @@ namespace Stride.Graphics
                 return;
             }
 
+            if (Description.DeviceWindowHandle.Context == Games.AppContextType.Hosted)
+                throw new NotSupportedException($"A hosted game needs an {nameof(ISwapChainPanelProvider)} to render with Direct3D.");
+
             CreateSwapChainForWindows();
         }
 
@@ -635,8 +637,7 @@ namespace Stride.Graphics
         /// </summary>
         private void CreateSwapChainForWinUI3()
         {
-            if (Description.DeviceWindowHandle.NativeWindow is not ISwapChainPanelProvider panel)
-                throw new InvalidOperationException("The WinUI 3 context requires an ISwapChainPanelProvider as its native window.");
+            var panel = (ISwapChainPanelProvider)Description.DeviceWindowHandle.NativeWindow;
 
             if (Description.MultisampleCount != MultisampleCount.None)
                 throw new NotSupportedException("Multisampled swap chains are not supported by a WinUI 3 SwapChainPanel.");

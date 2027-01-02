@@ -128,23 +128,23 @@ public sealed class StrideMetalView : UIView, INativeSurfaceProvider, IGameHostV
         }
     }
 
-    int INativeSurfaceProvider.Width => SurfaceWidth;
+    int IHostSurface.Width => SurfaceWidth;
 
-    int INativeSurfaceProvider.Height => SurfaceHeight;
+    int IHostSurface.Height => SurfaceHeight;
 
     IntPtr INativeSurfaceProvider.NativeSurface => layerHandle;
 
-    bool INativeSurfaceProvider.IsVisible => isVisible;
+    bool IHostSurface.IsVisible => isVisible;
 
-    bool INativeSurfaceProvider.IsFocused => isFocused;
+    bool IHostSurface.IsFocused => isFocused;
 
-    event EventHandler INativeSurfaceProvider.SizeChanged
+    event EventHandler IHostSurface.SizeChanged
     {
         add => sizeChanged += value;
         remove => sizeChanged -= value;
     }
 
-    event EventHandler INativeSurfaceProvider.FocusChanged
+    event EventHandler IHostSurface.FocusChanged
     {
         add => focusChanged += value;
         remove => focusChanged -= value;
@@ -270,7 +270,7 @@ public sealed class StrideMetalView : UIView, INativeSurfaceProvider, IGameHostV
         host.Dispose(() => base.Dispose(true));
     }
 
-    GameContext IGameHostView.CreateGameContext(int width, int height) => new GameContextNativeSurface(this, width, height);
+    GameContext IGameHostView.CreateGameContext() => new GameContextHosted(this);
 
     void IGameHostView.PostToUIThread(Action action) => MainThread.BeginInvokeOnMainThread(action);
 

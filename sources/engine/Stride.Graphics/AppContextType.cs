@@ -75,12 +75,7 @@ public enum AppContextType
     Headless,
 
     /// <summary>
-    ///   The <c>Game</c> runs in a WinUI 3 <c>SwapChainPanel</c>.
+    ///   The <c>Game</c> runs in a view of a UI framework, which gives it an <see cref="Stride.Graphics.IHostSurface"/>.
     /// </summary>
-    WinUI3,
-
-    /// <summary>
-    ///   The <c>Game</c> runs in a native platform view that exposes an <see cref="INativeSurfaceProvider"/>.
-    /// </summary>
-    NativeSurface,
+    Hosted,
 }

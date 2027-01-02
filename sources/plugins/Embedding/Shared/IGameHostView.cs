@@ -36,7 +36,7 @@ internal interface IGameHostView
     /// <summary>
     /// Creates the context of a game that renders into the view.
     /// </summary>
-    GameContext CreateGameContext(int width, int height);
+    GameContext CreateGameContext();
 
     /// <summary>
     /// Runs an action later on the UI thread of the view. Called from the game thread.

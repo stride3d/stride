@@ -12,6 +12,7 @@ using Android.Content.Res;
 using Android.OS;
 using Android.Runtime;
 using Stride.Core.Diagnostics;
+using Stride.Core.Mathematics;
 using Stride.Graphics;
 
 namespace Stride.Games
@@ -110,7 +111,7 @@ namespace Stride.Games
             return type switch
             {
                 AppContextType.Android => new GameWindowSDL(),
-                AppContextType.NativeSurface => new GameWindowNativeSurface(),
+                AppContextType.Hosted => new GameWindowHosted(),
                 AppContextType.Headless => new GameWindowHeadless(),
                 _ => null,
             };
@@ -144,7 +145,7 @@ namespace Stride.Games
 
         public override List<GraphicsDeviceInformation> FindBestDevices(GameGraphicsParameters preferredParameters)
         {
-            if (gameWindow is GameWindowSDL or GameWindowNativeSurface)
+            if (gameWindow is GameWindowSDL or GameWindowHosted)
             {
                 var graphicsAdapter = GraphicsAdapterFactory.DefaultAdapter;
                 var graphicsDeviceInfos = new List<GraphicsDeviceInformation>();
@@ -156,6 +157,9 @@ namespace Stride.Games
                     {
                         // Swapchain sizes are in pixels; formats stay caller-preferred (negotiated at swapchain creation).
                         var drawableSize = gameWindow is GameWindowSDL sdlWindow ? sdlWindow.DrawableSize : gameWindow.ClientBounds.Size;
+                        // A hosted view can lose its size while the game starts
+                        if (gameWindow is GameWindowHosted && (drawableSize.Width <= 0 || drawableSize.Height <= 0))
+                            drawableSize = new Size2(preferredParameters.PreferredBackBufferWidth, preferredParameters.PreferredBackBufferHeight);
                         var deviceInfo = new GraphicsDeviceInformation
                         {
                             Adapter = GraphicsAdapterFactory.DefaultAdapter,

@@ -6,45 +6,15 @@ using System;
 namespace Stride.Graphics;
 
 /// <summary>
-/// Provides the native surface a game renders into when it is hosted in a platform view.
+/// Provides the native surface a game renders into with Vulkan when it is hosted in a platform view.
 /// </summary>
-/// <remarks>
-/// The game thread reads the properties, while size and focus changes raise the events on the UI thread.
-/// </remarks>
-public interface INativeSurfaceProvider
+public interface INativeSurfaceProvider : IHostSurface
 {
-    /// <summary>
-    /// Gets the width of the surface, in pixels.
-    /// </summary>
-    int Width { get; }
-
-    /// <summary>
-    /// Gets the height of the surface, in pixels.
-    /// </summary>
-    int Height { get; }
-
     /// <summary>
     /// Gets the native surface handle: an <c>ANativeWindow</c> on Android or a <c>CAMetalLayer</c> on iOS.
     /// </summary>
+    /// <remarks>
+    /// The handle can change while the game runs. It is zero while the view has no surface, and the game doesn't draw then.
+    /// </remarks>
     IntPtr NativeSurface { get; }
-
-    /// <summary>
-    /// Gets a value indicating whether the surface is visible.
-    /// </summary>
-    bool IsVisible { get; }
-
-    /// <summary>
-    /// Gets a value indicating whether the surface has focus.
-    /// </summary>
-    bool IsFocused { get; }
-
-    /// <summary>
-    /// Occurs when the surface size changes.
-    /// </summary>
-    event EventHandler SizeChanged;
-
-    /// <summary>
-    /// Occurs when the surface focus changes.
-    /// </summary>
-    event EventHandler FocusChanged;
 }

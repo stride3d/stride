@@ -368,20 +368,13 @@ namespace Stride.Graphics
 
         private bool HasNativeSurface()
         {
-            var window = Description.DeviceWindowHandle;
-            if (window?.Context != Games.AppContextType.NativeSurface)
-                return true;
-
-            return window.NativeWindow is INativeSurfaceProvider provider && provider.NativeSurface != IntPtr.Zero;
+            // The other windows keep their surface
+            return Description.DeviceWindowHandle?.NativeWindow is not INativeSurfaceProvider provider || provider.NativeSurface != IntPtr.Zero;
         }
 
         private bool NativeSurfaceChanged()
         {
-            var window = Description.DeviceWindowHandle;
-            if (window?.Context != Games.AppContextType.NativeSurface)
-                return false;
-
-            return window.NativeWindow is not INativeSurfaceProvider provider || provider.NativeSurface != surfaceNativeSurface;
+            return Description.DeviceWindowHandle?.NativeWindow is INativeSurfaceProvider provider && provider.NativeSurface != surfaceNativeSurface;
         }
 
         private void RecreateBackBuffer(int width, int height, PixelFormat format)
@@ -761,11 +754,8 @@ namespace Stride.Graphics
                 throw new InvalidOperationException("Cannot create a swapchain: Vulkan surface extensions are not available. This may happen when using a headless ICD.");
 
             // Create surface
-            if (Description.DeviceWindowHandle.Context == Games.AppContextType.NativeSurface)
+            if (Description.DeviceWindowHandle.NativeWindow is INativeSurfaceProvider provider)
             {
-                if (Description.DeviceWindowHandle.NativeWindow is not INativeSurfaceProvider provider)
-                    return false;
-
                 var nativeSurface = provider.NativeSurface;
                 if (nativeSurface == IntPtr.Zero)
                     return false;
@@ -791,6 +781,12 @@ namespace Stride.Graphics
                 throw new PlatformNotSupportedException("Native surfaces are only supported on Android and iOS.");
 #endif
             }
+            else if (Description.DeviceWindowHandle.Context == Games.AppContextType.Hosted)
+            {
+                throw new NotSupportedException(Description.DeviceWindowHandle.NativeWindow is ISwapChainPanelProvider
+                    ? "A SwapChainPanel needs Direct3D 11 or Direct3D 12: don't set StrideGraphicsApi to Vulkan in the app project."
+                    : $"A hosted game needs an {nameof(INativeSurfaceProvider)} to render with Vulkan.");
+            }
             else
 #if STRIDE_UI_SDL
             // iOS reuses the SDL surface-creation path (GameContextiOS inherits GameContextSDL);
@@ -807,9 +803,6 @@ namespace Stride.Graphics
 #endif
             if (Platform.Type == PlatformType.Windows)
             {
-                if (Description.DeviceWindowHandle.Context == Games.AppContextType.WinUI3)
-                    throw new NotSupportedException("A WinUI 3 SwapChainPanel needs Direct3D 11 or Direct3D 12: don't set StrideGraphicsApi to Vulkan in the app project.");
-
                 var controlHandle = Description.DeviceWindowHandle.Handle;
                 if (controlHandle == IntPtr.Zero)
                 {

@@ -134,16 +134,13 @@ internal sealed class GameHost
 
     private void StartGameThread(Game runningGame)
     {
-        var width = view.PixelWidth;
-        var height = view.PixelHeight;
-
         // The game keeps its frame rate while another control of the page has the focus
         runningGame.TreatNotFocusedLikeMinimized = false;
-        runningGame.GraphicsDeviceManager.PreferredBackBufferWidth = width;
-        runningGame.GraphicsDeviceManager.PreferredBackBufferHeight = height;
+        runningGame.GraphicsDeviceManager.PreferredBackBufferWidth = view.PixelWidth;
+        runningGame.GraphicsDeviceManager.PreferredBackBufferHeight = view.PixelHeight;
         runningGame.GameSystems.Add(new HostUpdateSystem(this, runningGame));
 
-        var context = view.CreateGameContext(width, height);
+        var context = view.CreateGameContext();
         context.InitializeDatabase = InitializeDatabase;
 
         var thread = new Thread(() => RunGame(runningGame, context))

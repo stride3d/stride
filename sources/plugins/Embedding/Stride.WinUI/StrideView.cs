@@ -119,7 +119,7 @@ public sealed class StrideView : UserControl, IDisposable, IGameHostView
     /// </summary>
     public void Dispose() => host.Dispose(provider.Dispose);
 
-    GameContext IGameHostView.CreateGameContext(int width, int height) => new GameContextWinUI3(provider, width, height);
+    GameContext IGameHostView.CreateGameContext() => new GameContextHosted(provider);
 
     void IGameHostView.PostToUIThread(Action action) => DispatcherQueue.TryEnqueue(() => action());
 
