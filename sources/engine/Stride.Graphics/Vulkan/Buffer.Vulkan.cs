@@ -2,7 +2,6 @@
 // Distributed under the MIT license. See the LICENSE.md file in the project root for more information.
 #if STRIDE_GRAPHICS_API_VULKAN
 using System;
-using System.Collections.Generic;
 using Stride.Core;
 using Vortice.Vulkan;
 
@@ -15,25 +14,15 @@ namespace Stride.Graphics
         internal VkAccessFlags NativeAccessMask;
 
         /// <summary>
-        /// The number of frames a retired native allocation the GPU is done with may wait to be reused before it is destroyed.
+        /// The native objects of one allocation of the buffer.
         /// </summary>
-        private const int MaxFreeAllocationAgeInFrames = 2 * GraphicsDevice.MaxFramesInFlight;
+        private record struct NativeAllocation(VkBuffer Buffer, VkDeviceMemory Memory, VkBufferView View);
 
-        private struct RetiredAllocation
+        private NativeAllocation CurrentAllocation
         {
-            public ulong Frame;
-            public VkBuffer Buffer;
-            public VkDeviceMemory Memory;
-            public VkBufferView View;
+            get => new(NativeBuffer, NativeMemory, NativeBufferView);
+            set => (NativeBuffer, NativeMemory, NativeBufferView) = value;
         }
-
-        // Allocations replaced by a discard, oldest first, each with the frame fence value after which the GPU is done with it
-        private readonly Queue<RetiredAllocation> retiredAllocations = new();
-
-        /// <summary>
-        /// The number of native buffers and memory allocations this buffer created.
-        /// </summary>
-        internal int NativeAllocationCount;
 
         /// <summary>
         /// The size of the <see cref="NativeBuffer"/>: <see cref="SizeInBytes"/> rounded up to a multiple of 4, which <c>vkCmdFillBuffer</c> requires.
@@ -69,21 +58,12 @@ namespace Stride.Graphics
         /// <inheritdoc/>
         protected internal override unsafe void OnDestroyed(bool immediately = false)
         {
-            lock (retiredAllocations)
-            {
-                GraphicsDevice.RegisterBufferMemoryUsage(-SizeInBytes * retiredAllocations.Count);
-                GraphicsDevice.RemoveBufferWithRetiredAllocations(this);
-
-                while (retiredAllocations.Count > 0)
-                {
-                    var retired = retiredAllocations.Dequeue();
-                    CollectNativeObjects(retired.View, retired.Buffer, retired.Memory);
-                }
-            }
+            CollectRetiredAllocations();
 
             GraphicsDevice.RegisterBufferMemoryUsage(-SizeInBytes);
 
-            ReleaseNativeObjects();
+            CollectAllocation(CurrentAllocation);
+            CurrentAllocation = default;
             OrphanPendingUpload();
 
             // Unmapped when the memory is freed
@@ -105,127 +85,21 @@ namespace Stride.Graphics
             GraphicsDevice.NativeDeviceApi.vkUnmapMemory(NativeMemory);
         }
 
-        /// <summary>
-        /// Hands the native objects to the device to destroy once the GPU is done with them.
-        /// </summary>
-        private void ReleaseNativeObjects()
-        {
-            CollectNativeObjects(NativeBufferView, NativeBuffer, NativeMemory);
-
-            NativeBufferView = VkBufferView.Null;
-            NativeBuffer = VkBuffer.Null;
-            NativeMemory = VkDeviceMemory.Null;
-        }
-
-        private void CollectNativeObjects(VkBufferView view, VkBuffer buffer, VkDeviceMemory memory)
-        {
-            if (view != VkBufferView.Null)
-                GraphicsDevice.Collect(view);
-
-            if (buffer != VkBuffer.Null)
-                GraphicsDevice.Collect(buffer);
-
-            if (memory != VkDeviceMemory.Null)
-                GraphicsDevice.Collect(memory);
-        }
+        private void CreateAllocation() => Recreate(IntPtr.Zero, clearContents: false);
 
         /// <summary>
-        /// Gives the buffer new native memory with undefined contents, so that commands already recorded or in flight keep reading the old memory.
+        /// Hands the native objects of an allocation to the device to destroy once the GPU is done with them.
         /// </summary>
-        /// <remarks>
-        /// The old memory is reused by a later rename once the GPU is done with it.
-        /// </remarks>
-        internal void Rename()
+        private void CollectAllocation(NativeAllocation allocation)
         {
-            var needsNewAllocation = true;
+            if (allocation.View != VkBufferView.Null)
+                GraphicsDevice.Collect(allocation.View);
 
-            lock (retiredAllocations)
-            {
-                // Same frame as GraphicsDevice.Collect: the GPU is done with the old memory when the current frame completes
-                var current = new RetiredAllocation
-                {
-                    Frame = GraphicsDevice.Frames.CurrentFrame,
-                    Buffer = NativeBuffer,
-                    Memory = NativeMemory,
-                    View = NativeBufferView,
-                };
+            if (allocation.Buffer != VkBuffer.Null)
+                GraphicsDevice.Collect(allocation.Buffer);
 
-                if (retiredAllocations.Count > 0 && GraphicsDevice.Frames.IsCompleted(retiredAllocations.Peek().Frame))
-                {
-                    var free = retiredAllocations.Dequeue();
-                    NativeBuffer = free.Buffer;
-                    NativeMemory = free.Memory;
-                    NativeBufferView = free.View;
-                    WriteSyncPoint = default;
-                    OrphanPendingUpload();
-                    needsNewAllocation = false;
-                }
-                else
-                {
-                    NativeBuffer = VkBuffer.Null;
-                    NativeMemory = VkDeviceMemory.Null;
-                    NativeBufferView = VkBufferView.Null;
-                    GraphicsDevice.RegisterBufferMemoryUsage(SizeInBytes);
-                }
-
-                retiredAllocations.Enqueue(current);
-
-                if (retiredAllocations.Count == 1)
-                    GraphicsDevice.AddBufferWithRetiredAllocations(this);
-
-                if (!needsNewAllocation)
-                    TrimFreeAllocationsLocked();
-            }
-
-            if (needsNewAllocation)
-                Recreate(IntPtr.Zero, clearContents: false);
-        }
-
-        /// <summary>
-        /// The number of retired native allocations the buffer keeps for reuse.
-        /// </summary>
-        internal int RetiredAllocationCount
-        {
-            get
-            {
-                lock (retiredAllocations)
-                {
-                    return retiredAllocations.Count;
-                }
-            }
-        }
-
-        /// <summary>
-        /// Destroys the retired native allocations that stayed free for long: they are surplus, left by a burst of discards.
-        /// </summary>
-        /// <remarks>
-        /// The oldest retired allocations are reused first.
-        /// </remarks>
-        internal void TrimFreeAllocations()
-        {
-            lock (retiredAllocations)
-            {
-                TrimFreeAllocationsLocked();
-            }
-        }
-
-        private void TrimFreeAllocationsLocked()
-        {
-            var trimmed = false;
-            while (retiredAllocations.Count > 0)
-            {
-                var oldest = retiredAllocations.Peek();
-                if (oldest.Frame + MaxFreeAllocationAgeInFrames >= GraphicsDevice.Frames.LastCompletedFrame)
-                    break;
-
-                retiredAllocations.Dequeue();
-                CollectNativeObjects(oldest.View, oldest.Buffer, oldest.Memory);
-                GraphicsDevice.RegisterBufferMemoryUsage(-SizeInBytes);
-                trimmed = true;
-            }
-
-            if (trimmed && retiredAllocations.Count == 0)
-                GraphicsDevice.RemoveBufferWithRetiredAllocations(this);
+            if (allocation.Memory != VkDeviceMemory.Null)
+                GraphicsDevice.Collect(allocation.Memory);
         }
 
         /// <summary>

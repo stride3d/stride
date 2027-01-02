@@ -103,10 +103,6 @@ namespace Stride.Graphics
         private NativeResourceCollector nativeResourceCollector;
         private GraphicsResourceLinkCollector graphicsResourceLinkCollector;
 
-        // Buffers that hold retired native allocations, so that the idle ones are trimmed once per frame
-        private readonly HashSet<Buffer> buffersWithRetiredAllocations = new();
-        private readonly List<Buffer> buffersToTrim = new();
-
         /// <summary>
         ///   The frames of the device, which end at sync points of <see cref="GraphicsQueue"/> and <see cref="CopyQueue"/>.
         /// </summary>
@@ -346,40 +342,6 @@ namespace Stride.Graphics
             }
             UploadBuffers.Reclaim();
             TransientBuffers.Reclaim();
-        }
-
-        internal void AddBufferWithRetiredAllocations(Buffer buffer)
-        {
-            lock (buffersWithRetiredAllocations)
-            {
-                buffersWithRetiredAllocations.Add(buffer);
-            }
-        }
-
-        internal void RemoveBufferWithRetiredAllocations(Buffer buffer)
-        {
-            lock (buffersWithRetiredAllocations)
-            {
-                buffersWithRetiredAllocations.Remove(buffer);
-            }
-        }
-
-        // Called once per frame: the buffers are trimmed outside the registry lock, as they take their own lock then the registry's
-        private void TrimRetiredBufferAllocations()
-        {
-            lock (buffersWithRetiredAllocations)
-            {
-                if (buffersWithRetiredAllocations.Count == 0)
-                    return;
-
-                buffersToTrim.AddRange(buffersWithRetiredAllocations);
-            }
-
-            foreach (var buffer in buffersToTrim)
-            {
-                buffer.TrimFreeAllocations();
-            }
-            buffersToTrim.Clear();
         }
 
         /// <summary>

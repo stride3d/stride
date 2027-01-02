@@ -25,6 +25,25 @@ namespace Stride.Graphics
 
         internal ulong GPUVirtualAddress;
 
+        /// <summary>
+        ///   The native resource of one allocation of the Buffer, with its address and views.
+        /// </summary>
+        private record struct NativeAllocation(ComPtr<ID3D12Resource> Resource, ulong GPUVirtualAddress, CpuDescriptorHandle ShaderResourceView, CpuDescriptorHandle UnorderedAccessView);
+
+        private NativeAllocation CurrentAllocation
+        {
+            get => new(NativeResource, GPUVirtualAddress, NativeShaderResourceView, NativeUnorderedAccessView);
+            set
+            {
+                // The reference moves with the allocation
+                if (value.Resource.IsNotNull())
+                    SetNativeDeviceChild(value.Resource.AsDeviceChild());
+                else
+                    UnsetNativeDeviceChild();
+
+                (_, GPUVirtualAddress, NativeShaderResourceView, NativeUnorderedAccessView) = value;
+            }
+        }
 
         /// <summary>
         ///   Initializes this <see cref="Buffer"/> instance with the provided options.
@@ -96,12 +115,25 @@ namespace Stride.Graphics
         /// <inheritdoc/>
         protected internal override void OnDestroyed(bool immediately = false)
         {
+            CollectRetiredAllocations();
+
             GraphicsDevice?.RegisterBufferMemoryUsage(-SizeInBytes);
 
             // Released with the resource
             mappedMemory = null;
 
             base.OnDestroyed(immediately);
+        }
+
+        private void CreateAllocation() => Recreate(IntPtr.Zero);
+
+        /// <summary>
+        ///   Hands the native resource of an allocation to the device to release once the GPU is done with it.
+        /// </summary>
+        private void CollectAllocation(NativeAllocation allocation)
+        {
+            if (allocation.Resource.IsNotNull())
+                GraphicsDevice.FrameTemporaryResources.Enqueue(GraphicsDevice.Frames.CurrentFrame, allocation.Resource);
         }
 
         private unsafe partial byte* MapImpl()
@@ -197,6 +229,8 @@ namespace Stride.Graphics
             // CopyDest so we can copy from an upload buffer
             //if (hasInitData)
             //    initialResourceState = ResourceStates.CopyDest;
+
+            NativeAllocationCount++;
 
             HResult result = GraphicsDevice.NativeDevice.CreateCommittedResource(in heap, HeapFlags.None, in nativeDescription,
                                                                                  initialResourceState, pOptimizedClearValue: null,
