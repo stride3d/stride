@@ -1365,6 +1365,10 @@ namespace Stride.Games
                         }
                     }
 
+                    // Read now: the presenter can change them
+                    var requestedWidth = presentationParameters.BackBufferWidth;
+                    var requestedHeight = presentationParameters.BackBufferHeight;
+
                     // An existing device is kept and only its presenter changes: its resources would not survive a re-creation
                     if (GraphicsDevice is not null)
                     {
@@ -1420,10 +1424,19 @@ namespace Stride.Games
                     var presenterDescription = GraphicsDevice.Presenter.Description;
                     isReallyFullScreen = willBeBorderlessFullScreen || presenterDescription.IsFullScreen;
 
-                    if (presenterDescription.BackBufferWidth != 0)
-                        width = presenterDescription.BackBufferWidth;
-                    if (presenterDescription.BackBufferHeight != 0)
-                        height = presenterDescription.BackBufferHeight;
+                    // The Window takes its size in points, and the Back-Buffer can have taken the size of its surface, in pixels
+                    if (game.Window.ScaleFactor != 1)
+                    {
+                        width = requestedWidth;
+                        height = requestedHeight;
+                    }
+                    else
+                    {
+                        if (presenterDescription.BackBufferWidth != 0)
+                            width = presenterDescription.BackBufferWidth;
+                        if (presenterDescription.BackBufferHeight != 0)
+                            height = presenterDescription.BackBufferHeight;
+                    }
                     deviceSettingsChanged = false;
                 }
                 finally
