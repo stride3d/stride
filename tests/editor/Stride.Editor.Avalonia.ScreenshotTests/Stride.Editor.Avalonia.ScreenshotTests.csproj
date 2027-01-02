@@ -34,6 +34,7 @@
   </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="..\..\..\sources\data\tests\Fonts\LiberationMono-Regular.ttf" Link="Fonts\LiberationMono-Regular.ttf" />
+    <Compile Include="..\..\infra\Shared\Picture.cs" Link="Shared\Picture.cs" />
     <Compile Include="..\..\infra\Shared\RedirectedProcess.cs" Link="Shared\RedirectedProcess.cs" />
   </ItemGroup>
   <ItemGroup>

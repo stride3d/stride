@@ -39,14 +39,11 @@ public class TopDownCreate : IUITest
         await ctx.SetWindowSize("GameStudioWindow", 2560, 1440);
         await ctx.WaitIdle();
 
-        // Wrong colors on all the thumbnails score 0.025 (LPIPS), under the default threshold; one icon or label that changes, under 0.006
-        const float ThumbnailsThreshold = 0.02f;
-
         await ctx.Screenshot("main");
-        await ctx.CapturePanel("AssetView", "panel-assets", 1200, 900, ThumbnailsThreshold);
+        await ctx.CapturePanel("AssetView", "panel-assets", 1200, 900);
         await ctx.CapturePanel("PropertyGrid", "panel-properties", 700, 900);
         await ctx.CapturePanel("SolutionExplorer", "panel-solution", 700, 900);
-        await ctx.CapturePanel("References", "panel-references", 700, 900, ThumbnailsThreshold);
+        await ctx.CapturePanel("References", "panel-references", 700, 900);
         await ctx.CapturePanel("BuildLog", "panel-buildlog", 1200, 900);
         // Scene editor document — Title is the asset URL.
         await ctx.CapturePanel(GameSettingsAsset.DefaultSceneLocation, "scene-main", 1400, 900);

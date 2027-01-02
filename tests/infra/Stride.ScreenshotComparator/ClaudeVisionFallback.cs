@@ -15,7 +15,7 @@ namespace Stride.Tests.ScreenshotComparator;
 
 /// <summary>
 /// Asks Claude vision, with the baseline(s) + capture, "is this the same scene?".
-/// Used as a second-opinion fallback when LPIPS is over threshold but the test opted into
+/// Used as a second-opinion fallback when the pictures differ but the test opted into
 /// <c>claudeFallback</c>. When more than one baseline is provided they're framed as the
 /// acceptable variance range for the frame. An API key (see <see cref="ApiKey"/>) is required; if missing,
 /// the fallback fails closed (returns Pass=false) so the regression sticks.
@@ -74,10 +74,6 @@ public static class ClaudeVisionFallback
             return string.IsNullOrEmpty(key) ? Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY") : key;
         }
     }
-
-    /// <summary>Single-baseline overload — back-compat shim around the multi-baseline form.</summary>
-    public static Verdict Compare(string baselinePath, string capturePath, ComparisonPrompt prompt)
-        => Compare(new[] { baselinePath }, capturePath, prompt);
 
     public static Verdict Compare(IReadOnlyList<string> baselinePaths, string capturePath, ComparisonPrompt prompt)
     {

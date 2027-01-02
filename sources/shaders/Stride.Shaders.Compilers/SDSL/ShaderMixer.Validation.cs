@@ -115,26 +115,30 @@ public partial class ShaderMixer
 
     /// <summary>
     /// Reports the initial values of statics that write a member, a static or a buffer, read streams, or do what only a pixel shader
-    /// does, themselves or in a method they call (SDSL0322). Every stage that uses a static computes its initial value.
+    /// does (SDSL0322), or read a static before it is set (SDSL0321), themselves or in a method they call, as the effect overrides it.
+    /// Every stage that uses a static computes its initial value.
     /// </summary>
     private static bool ValidateStaticInitializers(SpirvContext context, SpirvBuffer buffer, ILogger log)
     {
-        var initializers = new List<(int Variable, int Initializer)>();
+        // In the order the entry points compute them (EntryPointWrapperGenerator)
+        var initializers = new OrderedDictionary<int, int>();
         foreach (var i in buffer)
         {
             // A uniform's initializer is a constant, its default value
             if (i.Op == Op.OpVariableSDSL && (OpVariableSDSL)i is { StorageClass: not StorageClass.Uniform, MethodOrConstantInitializer: int initializer } variable)
-                initializers.Add((variable.ResultId, initializer));
+                initializers.Add(variable.ResultId, initializer);
         }
 
         if (initializers.Count == 0)
             return true;
 
-        // The type of each result, and the pointer each access chain or load starts from, to find the variable a write reaches
+        // The type of each result, and the pointer each access chain or load starts from, to find the variable a read or write reaches
         var resultTypes = new Dictionary<int, int>();
         var pointerBases = new Dictionary<int, int>();
         var callees = new Dictionary<int, List<int>>();
         var sites = new Dictionary<int, List<((int File, int Line, int Column)? Location, string Reason)>>();
+        // The reads of statics that have an initial value
+        var staticReads = new Dictionary<int, List<((int File, int Line, int Column)? Location, int Variable)>>();
         var currentFunction = 0;
         (int File, int Line, int Column)? currentLocation = null;
         foreach (var i in buffer)
@@ -147,6 +151,9 @@ public partial class ShaderMixer
             {
                 case Op.OpFunction:
                     currentFunction = ((OpFunction)i).ResultId;
+                    break;
+                // Not at OpFunction: the OpLine before it is also the line of a body on the line of the declaration
+                case Op.OpFunctionEnd:
                     currentLocation = null;
                     break;
                 case Op.OpLine:
@@ -161,6 +168,12 @@ public partial class ShaderMixer
                 // The base of an access chain, the pointer of a load
                 case Op.OpAccessChain or Op.OpInBoundsAccessChain or Op.OpPtrAccessChain or Op.OpLoad:
                     pointerBases[i.Words[2]] = i.Words[3];
+                    if (i.Op == Op.OpLoad && FindVariable(i.Words[3]) is var loaded && initializers.ContainsKey(loaded))
+                    {
+                        if (!staticReads.TryGetValue(currentFunction, out var functionReads))
+                            staticReads.Add(currentFunction, functionReads = []);
+                        functionReads.Add((currentLocation, loaded));
+                    }
                     break;
                 case Op.OpStore:
                     reason = DescribeWrite(((OpStore)i).Pointer);
@@ -204,9 +217,10 @@ public partial class ShaderMixer
         var sourceFiles = CollectSourceFiles(context);
         var messages = new List<string>();
         var reported = new HashSet<string>();
-        foreach (var (variable, initializer) in initializers)
+        for (var order = 0; order < initializers.Count; order++)
         {
-            var variableName = context.Names.GetValueOrDefault(variable, $"_{variable}");
+            var (variable, initializer) = initializers.GetAt(order);
+            var variableName = VariableName(variable);
 
             // Each method the initializer reaches, with the method it calls to reach it (none for the initializer itself)
             var visited = new HashSet<int>();
@@ -218,11 +232,12 @@ public partial class ShaderMixer
                     continue;
 
                 foreach (var (location, reason) in sites.GetValueOrDefault(item.Function) ?? [])
+                    Report(SDSLErrorMessages.SDSL0322, location, variableName, item.Callee, reason);
+
+                foreach (var (location, read) in staticReads.GetValueOrDefault(item.Function) ?? [])
                 {
-                    var what = item.Callee is int callee ? $"calls {context.Names.GetValueOrDefault(callee, $"_{callee}")}, which {reason}" : reason;
-                    var message = FormatLocation(sourceFiles, location) + string.Format(SDSLErrorMessages.SDSL0322, variableName, what);
-                    if (reported.Add(message))
-                        messages.Add(message);
+                    if (initializers.IndexOf(read) >= order)
+                        Report(SDSLErrorMessages.SDSL0321Mixed, location, variableName, item.Callee, $"reads static {VariableName(read)} before it is set");
                 }
 
                 foreach (var callee in callees.GetValueOrDefault(item.Function) ?? [])
@@ -235,17 +250,31 @@ public partial class ShaderMixer
 
         return messages.Count == 0;
 
+        void Report(string format, (int File, int Line, int Column)? location, string variableName, int? callee, string reason)
+        {
+            var what = callee is int method ? $"calls {context.Names.GetValueOrDefault(method, $"_{method}")}, which {reason}" : reason;
+            var message = FormatLocation(sourceFiles, location) + string.Format(format, variableName, what);
+            if (reported.Add(message))
+                messages.Add(message);
+        }
+
         // A write to a local variable or a parameter changes nothing outside the method
         string? DescribeWrite(int pointer)
             => resultTypes.TryGetValue(pointer, out var type) && context.ReverseTypes[type] is PointerType { StorageClass: StorageClass.Function }
                 ? null
                 : $"writes {VariableName(pointer)}";
 
-        string VariableName(int id)
+        string VariableName(int pointer)
         {
-            while (pointerBases.TryGetValue(id, out var pointerBase))
-                id = pointerBase;
+            var id = FindVariable(pointer);
             return context.Names.GetValueOrDefault(id, $"_{id}");
+        }
+
+        int FindVariable(int pointer)
+        {
+            while (pointerBases.TryGetValue(pointer, out var pointerBase))
+                pointer = pointerBase;
+            return pointer;
         }
     }
 

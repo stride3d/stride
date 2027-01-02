@@ -155,23 +155,26 @@ public class EditorScreenshotTests
         // multiple fixtures' captures across test invocations.
         var results = ScreenshotComparator.Compare(captureRoot, baselineDir,
             sampleFilter: fixtureName, prompt: EditorComparisonPrompt.ForFixture,
-            deferWhenVisionUnavailable: true);
+            deferWhenVisionUnavailable: true, comparePixels: true);
         Assert.True(results.Count > 0, $"{fixtureName} has neither captures nor baselines in {Path.Combine(baselineDir, fixtureName)}: nothing was compared");
 
         foreach (var r in results)
         {
-            var lpips = r.Lpips.HasValue ? $"lpips={r.Lpips.Value:F4}" : "";
-            output.WriteLine($"[compare] {r.Status,-12} {r.Frame,-25} thr={r.Threshold:F2} {lpips}{(r.Detail is null ? "" : "  " + r.Detail)}");
+            output.WriteLine($"[compare] {r.Status,-12} {r.Frame,-25} {r.Detail}");
+            // For update-baselines.cs, also when Claude accepts the picture
+            var picture = Path.Combine(fixtureCapture, "screenshots", r.Frame + ".png");
+            if (r.Status is not "ok" && File.Exists(picture))
+                File.Copy(picture, Path.Combine(Directory.CreateDirectory(Path.Combine(fixtureCapture, "new-baselines")).FullName, r.Frame + ".png"));
         }
 
-        // Frames over the LPIPS threshold that opted into the Claude vision tiebreak but ran without a
+        // Frames that differ and opted into the Claude vision tiebreak but ran without a
         // key (fork PRs get no secrets). Record them so the trusted vision gate (workflow_run, which
         // has the key) can rule on them. One manifest per fixture → no cross-test races.
         var deferred = results.Where(r => r.Status is "deferred").ToList();
         if (deferred.Count > 0)
             WriteDeferredManifest(fixtureCapture, fixtureName, deferred);
 
-        // Hard regressions (LPIPS drift with no vision tiebreak, capture/compare errors, a capture with
+        // Hard regressions (drift with no vision tiebreak, capture/compare errors, a capture with
         // no baseline or a baseline with no capture) fail regardless of any deferral.
         var failures = results.Where(r => r.Status is "drift" or "error" or "new" or "missing").ToList();
         Assert.Empty(failures);
@@ -212,7 +215,7 @@ public class EditorScreenshotTests
         var payload = new
         {
             sample = fixture,
-            frames = deferred.Select(r => new { frame = r.Frame, lpips = r.Lpips, threshold = r.Threshold, detail = r.Detail }).ToArray(),
+            frames = deferred.Select(r => new { frame = r.Frame, detail = r.Detail }).ToArray(),
         };
         File.WriteAllText(
             Path.Combine(fixtureCapture, "vision-deferred.json"),

@@ -38,7 +38,9 @@ public interface IUITestContext
     /// </summary>
     Task WaitForRendering(int frames = 20, double timeoutSeconds = 30);
 
-    /// <summary>Captures the active main window to a PNG named <paramref name="name"/>.</summary>
+    /// <summary>
+    /// Captures the active main window to a PNG named <paramref name="name"/>, without the version and the runtime in its title.
+    /// </summary>
     Task Screenshot(string name);
 
     /// <summary>
@@ -54,9 +56,10 @@ public interface IUITestContext
     /// state. Lookup by <c>ContentId</c> for anchorable panels (e.g. "AssetView", "PropertyGrid",
     /// "SolutionExplorer", "BuildLog", "References") or by <c>Title</c> for asset-editor documents
     /// (e.g. "MainScene") which are added with empty ContentId and Title=asset.Url.
-    /// <paramref name="threshold"/> replaces the comparator's default LPIPS threshold for this capture.
+    /// <paramref name="hideLog"/> hides the text of a log, whose paths and times depend on the run: check it with
+    /// <see cref="WaitForBuildLog"/>.
     /// </summary>
-    Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900, float? threshold = null);
+    Task CapturePanel(string idOrTitle, string name, int width = 1200, int height = 900, bool hideLog = false);
 
     /// <summary>
     /// Polls the WPF Application.Windows set until a Window of class name
@@ -184,6 +187,12 @@ public interface IUITestContext
     /// and writes them to the log.
     /// </summary>
     Task<IReadOnlyList<string>> GetAssetLogMessages();
+
+    /// <summary>
+    /// Waits for a message of the build log that ends with <paramref name="lastMessage"/>. Returns false on timeout, or when the
+    /// log has an error.
+    /// </summary>
+    Task<bool> WaitForBuildLog(string lastMessage, double timeoutSeconds = 30);
 
     /// <summary>Sets the process exit code; the editor shuts down when the test returns.</summary>
     void Exit(int exitCode = 0);

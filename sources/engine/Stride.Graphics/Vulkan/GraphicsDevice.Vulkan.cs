@@ -255,6 +255,17 @@ namespace Stride.Graphics
         /// </summary>
         internal bool HasSwapchainMutableFormatSupport { get; private set; }
 
+        /// <summary>
+        ///   Whether the driver sometimes never signals an acquired image when a game has two windows (NVIDIA on Windows).
+        /// </summary>
+        internal bool CanLoseSwapchainImages { get; private set; }
+
+        /// <summary>
+        ///   Whether VK_KHR_present_wait is enabled, which lets the CPU wait until a present is on the screen.
+        ///   Only where <see cref="CanLoseSwapchainImages"/> is <see langword="true"/>.
+        /// </summary>
+        internal bool HasPresentWaitSupport { get; private set; }
+
 #if STRIDE_PLATFORM_ANDROID
         // True when VK_ANDROID_external_memory_android_hardware_buffer + dependencies were enabled.
         internal bool HasAndroidHardwareBufferSupport { get; private set; }
@@ -628,6 +639,9 @@ namespace Stride.Graphics
                 VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME,
                 // Views of the swapchain images in their sRGB or UNORM twin format
                 VK_KHR_SWAPCHAIN_MUTABLE_FORMAT_EXTENSION_NAME,
+                // Wait until a present is on the screen, before its swapchain goes (NVIDIA on Windows)
+                VK_KHR_PRESENT_ID_EXTENSION_NAME,
+                VK_KHR_PRESENT_WAIT_EXTENSION_NAME,
 #if STRIDE_PLATFORM_IOS || STRIDE_PLATFORM_MACOS
                 // IOSurface-backed VkImage import (zero-copy CVPixelBuffer upload on Apple platforms).
                 VK_EXT_METAL_OBJECTS_EXTENSION_NAME,
@@ -711,6 +725,16 @@ namespace Stride.Graphics
             if (HasSwapchainMutableFormatSupport)
                 desiredExtensionProperties.Add(VK_KHR_SWAPCHAIN_MUTABLE_FORMAT_EXTENSION_NAME);
 
+            CanLoseSwapchainImages = OperatingSystem.IsWindows() && Adapter.DriverInfo?.DriverId == nameof(VkDriverId.NVIDIAProprietary);
+            HasPresentWaitSupport = CanLoseSwapchainImages
+                && availableExtensionProperties.Contains(VK_KHR_PRESENT_ID_EXTENSION_NAME)
+                && availableExtensionProperties.Contains(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+            if (HasPresentWaitSupport)
+            {
+                desiredExtensionProperties.Add(VK_KHR_PRESENT_ID_EXTENSION_NAME);
+                desiredExtensionProperties.Add(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+            }
+
             // Profiling labels travel through VK_EXT_debug_utils (instance-level, enabled at factory init).
             // Replaces the deprecated VK_EXT_debug_marker which required a separate device extension and
             // a VK_EXT_debug_report dependency to satisfy validation.
@@ -784,6 +808,22 @@ namespace Stride.Graphics
                 pNextChainHead = &portabilitySubsetFeatures;
             }
 
+            // A driver with these extensions always has their features
+            var presentIdFeatures = new VkPhysicalDevicePresentIdFeaturesKHR
+            {
+                sType = VkStructureType.PhysicalDevicePresentIdFeaturesKHR,
+                pNext = pNextChainHead,
+                presentId = VkBool32.True,
+            };
+            var presentWaitFeatures = new VkPhysicalDevicePresentWaitFeaturesKHR
+            {
+                sType = VkStructureType.PhysicalDevicePresentWaitFeaturesKHR,
+                pNext = &presentIdFeatures,
+                presentWait = VkBool32.True,
+            };
+            if (HasPresentWaitSupport)
+                pNextChainHead = &presentWaitFeatures;
+
             using VkStringArray ppEnabledExtensionNames = new(desiredExtensionProperties);
             var deviceCreateInfo = new VkDeviceCreateInfo
             {
@@ -796,9 +836,15 @@ namespace Stride.Graphics
                 pEnabledFeatures = &enabledFeature,
             };
 
-            CheckResult(GraphicsAdapterFactory.GetInstance(IsDebugMode).CreationHook is { } creationHook
-                ? creationHook.CreateDevice(NativeInstance, NativePhysicalDevice, &deviceCreateInfo, out nativeDevice)
-                : NativeInstanceApi.vkCreateDevice(NativePhysicalDevice, in deviceCreateInfo, null, out nativeDevice));
+            var instance = GraphicsAdapterFactory.GetInstance(IsDebugMode);
+            var physicalDevice = NativePhysicalDevice;
+            lock (GraphicsAdapterFactory.LoaderLock)
+            {
+                CheckResult(instance.CreationHook is { } creationHook
+                    ? creationHook.CreateDevice(instance.NativeInstance, physicalDevice, &deviceCreateInfo, out nativeDevice)
+                    : instance.NativeInstanceApi.vkCreateDevice(physicalDevice, in deviceCreateInfo, null, out nativeDevice));
+                nativeDeviceApi = new VkDeviceApi(instance.NativeInstanceApi, in nativeDevice);
+            }
             EnabledFeatures = enabledFeature;
 
             // A barrier may not name the stage of a feature that is not enabled
@@ -807,8 +853,6 @@ namespace Stride.Graphics
                 ShaderStages |= VkPipelineStageFlags.TessellationControlShader | VkPipelineStageFlags.TessellationEvaluationShader;
             if (enabledFeature.geometryShader)
                 ShaderStages |= VkPipelineStageFlags.GeometryShader;
-
-            nativeDeviceApi = new VkDeviceApi(NativeInstanceApi, in nativeDevice);
 
             var pipelineCacheCreateInfo = new VkPipelineCacheCreateInfo { sType = VkStructureType.PipelineCacheCreateInfo };
             CheckResult(NativeDeviceApi.vkCreatePipelineCache(&pipelineCacheCreateInfo, null, out NativePipelineCache));
@@ -979,7 +1023,8 @@ namespace Stride.Graphics
                 NativePipelineCache = VkPipelineCache.Null;
             }
 
-            NativeDeviceApi.vkDestroyDevice(null);
+            lock (GraphicsAdapterFactory.LoaderLock)
+                NativeDeviceApi.vkDestroyDevice(null);
         }
 
         partial void MergePipelineCachePlatform(ReadOnlySpan<byte> driverData, ref bool merged)

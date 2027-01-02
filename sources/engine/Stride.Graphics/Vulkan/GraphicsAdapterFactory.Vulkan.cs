@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Vortice.Vulkan;
 using static Vortice.Vulkan.Vulkan;
 using Stride.Core;
@@ -19,6 +20,16 @@ namespace Stride.Graphics
     {
         private static GraphicsAdapterFactoryInstance defaultInstance;
         private static GraphicsAdapterFactoryInstance debugInstance;
+
+        /// <summary>
+        ///   Held around the Vulkan calls that look up a device in the Vulkan loader or change its lists of drivers and devices,
+        ///   which is not thread-safe before loader 1.4.350.
+        /// </summary>
+        /// <remarks>
+        ///   Never call <see cref="GetInstance"/> while holding it, also through <see cref="GraphicsDevice.NativeInstanceApi"/>:
+        ///   <see cref="StaticLock"/> is taken first.
+        /// </remarks>
+        internal static readonly Lock LoaderLock = new();
 
         /// <summary>
         ///   Gets the hook that creates the Vulkan instances and devices, or <see langword="null"/> when Stride creates them.
@@ -65,15 +76,10 @@ namespace Stride.Graphics
 
             // Create the default instance to enumerate physical devices
             defaultInstance = new GraphicsAdapterFactoryInstance(false, CreationHook);
-            uint physicalDevicesCount = 0;
-            defaultInstance.NativeInstanceApi.vkEnumeratePhysicalDevices(&physicalDevicesCount, null).CheckResult();
-
-            if (physicalDevicesCount == 0)
+            var nativePhysicalDevices = defaultInstance.EnumeratePhysicalDevices();
+            if (nativePhysicalDevices.Length == 0)
                 throw new Exception("Vulkan: Failed to find GPUs with Vulkan support");
 
-            Span<VkPhysicalDevice> nativePhysicalDevices = stackalloc VkPhysicalDevice[(int)physicalDevicesCount];
-            defaultInstance.NativeInstanceApi.vkEnumeratePhysicalDevices(nativePhysicalDevices).CheckResult();
-            
             var physicalDevices = new List<(VkPhysicalDevice Device, VkPhysicalDeviceProperties Properties, VkPhysicalDeviceDriverProperties DriverProperties, long AdapterUid, int EnumerationIndex, bool HasValidLuid)>();
             for (int index = 0; index < nativePhysicalDevices.Length; index++)
             {
@@ -397,9 +403,12 @@ namespace Stride.Graphics
                 if (layerSettingCount > 0)
                     instanceCreateInfo.pNext = &layerSettings;
 
-                result = creationHook is not null
-                    ? creationHook.CreateInstance(&instanceCreateInfo, out NativeInstance)
-                    : vkCreateInstance(&instanceCreateInfo, out NativeInstance);
+                lock (GraphicsAdapterFactory.LoaderLock)
+                {
+                    result = creationHook is not null
+                        ? creationHook.CreateInstance(&instanceCreateInfo, out NativeInstance)
+                        : vkCreateInstance(&instanceCreateInfo, out NativeInstance);
+                }
             }
             if (result != VK_SUCCESS)
                 throw new InvalidOperationException($"Failed to create vulkan instance: {result}");
@@ -435,6 +444,22 @@ namespace Stride.Graphics
                 };
 
                 NativeInstanceApi.vkCreateDebugUtilsMessengerEXT(&createInfo, null, out debugReportCallback).CheckResult();
+            }
+        }
+
+        /// <summary>
+        ///   Gets the physical devices of the instance, in the order of the Vulkan loader.
+        /// </summary>
+        internal unsafe VkPhysicalDevice[] EnumeratePhysicalDevices()
+        {
+            lock (GraphicsAdapterFactory.LoaderLock)
+            {
+                uint count = 0;
+                NativeInstanceApi.vkEnumeratePhysicalDevices(&count, null).CheckResult();
+
+                var physicalDevices = new VkPhysicalDevice[count];
+                NativeInstanceApi.vkEnumeratePhysicalDevices(physicalDevices).CheckResult();
+                return physicalDevices;
             }
         }
 

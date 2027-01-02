@@ -77,7 +77,8 @@ public class NewGameEditor : IUITest
         await ctx.WaitForGameFrames(hwnd);
         await ctx.ScreenshotHwnd(hwnd, "game-running");
         await ctx.CloseGameWindow(pid);
-        await ctx.CapturePanel("BuildLog", "build-log-after-run", 1200, 900);
+        if (!await ctx.WaitForBuildLog("exited with code 0.")) { ctx.Exit(1); return; }
+        await ctx.CapturePanel("BuildLog", "build-log-after-run", 1200, 900, hideLog: true);
 
         ctx.Exit();
     }

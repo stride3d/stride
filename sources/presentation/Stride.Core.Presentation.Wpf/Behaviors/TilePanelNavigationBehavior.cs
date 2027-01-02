@@ -32,6 +32,8 @@ namespace Stride.Core.Presentation.Behaviors
 
             selector = (Selector)parent;
 
+            // The synchronization selects the current item, which is the first one by default
+            selector.Items.MoveCurrentToPosition(selector.SelectedIndex);
             selector.IsSynchronizedWithCurrentItem = true;
             KeyboardNavigation.SetDirectionalNavigation(selector, KeyboardNavigationMode.None);
 

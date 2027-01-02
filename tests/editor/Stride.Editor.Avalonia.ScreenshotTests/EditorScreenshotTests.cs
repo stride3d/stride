@@ -55,19 +55,26 @@ public class EditorScreenshotTests(ITestOutputHelper output)
 
         var pictures = PicturesIn(Path.Combine(runDirectory, "screenshots"));
         var baselines = PicturesIn(Path.Combine(root, "tests", "editor", "Stride.Editor.Avalonia.ScreenshotTests", "baselines", scenarios[0]));
+        var newBaselines = Directory.CreateDirectory(Path.Combine(runDirectory, "new-baselines")).FullName;
         var failures = new List<string>();
+        void Fail(string name, string reason, string picture)
+        {
+            // For update-baselines.cs
+            File.Copy(picture, Path.Combine(newBaselines, name + ".png"));
+            failures.Add($"{name}: {reason}; the picture is {picture}");
+        }
         foreach (var name in pictures.Keys.Union(baselines.Keys))
         {
             if (!pictures.TryGetValue(name, out var picture))
                 failures.Add($"{name}: the scenario took no such picture");
             else if (!baselines.TryGetValue(name, out var baseline))
-                failures.Add($"{name}: no baseline; the picture is {picture}");
+                Fail(name, "no baseline", picture);
             else
             {
                 var difference = Picture.Load(picture).CompareTo(Picture.Load(baseline));
                 output.WriteLine($"{name}: {difference}");
                 if (!difference.IsMatch)
-                    failures.Add($"{name}: {difference}; the picture is {picture}");
+                    Fail(name, difference.Description, picture);
             }
         }
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));

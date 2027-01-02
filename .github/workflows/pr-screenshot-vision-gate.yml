@@ -1,7 +1,7 @@
 name: Screenshot Vision Gate
 
 # Trusted re-judge of frames a keyless screenshot run deferred. Fork PRs get no ANTHROPIC_API_KEY, so
-# the screenshot suite captures + LPIPS-scores there and marks borderline frames "deferred" instead of
+# the screenshot suite captures + compares there and marks borderline frames "deferred" instead of
 # failing. This workflow runs in base context (has the key) on the BASE checkout (trusted comparator),
 # over the PR's uploaded image artifacts and the gold images of its merge commit — data only, so no
 # PR-built code ever runs with the key. It posts a "Screenshot-Vision-Gate" status on the PR head:

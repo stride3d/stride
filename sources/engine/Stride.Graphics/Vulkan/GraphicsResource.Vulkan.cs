@@ -94,7 +94,9 @@ namespace Stride.Graphics
                     objectHandle = objectHandle,
                     pObjectName = namePointer,
                 };
-                GraphicsDevice.NativeInstanceApi.vkSetDebugUtilsObjectNameEXT(GraphicsDevice.NativeDevice, &nameInfo);
+                var instanceApi = GraphicsDevice.NativeInstanceApi;
+                lock (GraphicsAdapterFactory.LoaderLock)
+                    instanceApi.vkSetDebugUtilsObjectNameEXT(GraphicsDevice.NativeDevice, &nameInfo);
             }
         }
 
