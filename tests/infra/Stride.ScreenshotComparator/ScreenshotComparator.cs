@@ -31,18 +31,17 @@ public static class ScreenshotComparator
     /// <summary>
     /// Compare every <paramref name="newDir"/>/&lt;sample&gt;/screenshots/&lt;frame&gt;.png against the matching
     /// baseline. <paramref name="sampleFilter"/> restricts to one sample by name.
-    /// <paramref name="prompt"/> gives the vision prompt of each sample (default: the gameplay prompt).
-    /// <paramref name="comparePixels"/> replaces LPIPS and its thresholds by the pixel comparison of the editor tests.
+    /// <paramref name="isEditor"/> is for the pictures of Game Studio: a pixel comparison replaces LPIPS and its thresholds, and
+    /// <see cref="EditorPictureJudge"/> the question about the samples.
     /// </summary>
-    public static List<ComparisonResult> Compare(string newDir, string baselineDir, string? sampleFilter = null, Func<string, ComparisonPrompt>? prompt = null, bool deferWhenVisionUnavailable = false, bool comparePixels = false)
+    public static List<ComparisonResult> Compare(string newDir, string baselineDir, string? sampleFilter = null, bool deferWhenVisionUnavailable = false, bool isEditor = false)
     {
-        prompt ??= _ => GameplayComparisonPrompt.Default;
         // The project copies the model to the output of the tests that reference it
         var modelPath = Path.Combine(AppContext.BaseDirectory, "models", "lpips_alex.onnx");
-        if (!comparePixels && !File.Exists(modelPath))
+        if (!isEditor && !File.Exists(modelPath))
             throw new FileNotFoundException($"LPIPS model not found at {modelPath}", modelPath);
 
-        using var session = comparePixels ? null : new InferenceSession(modelPath, new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL });
+        using var session = isEditor ? null : new InferenceSession(modelPath, new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL });
 
         var results = new List<ComparisonResult>();
         var visionFrames = new List<VisionFrame>();
@@ -79,6 +78,7 @@ public static class ScreenshotComparator
                 float? distance = null;
                 bool isMatch;
                 string drift;
+                IReadOnlyList<Area> areas = [];
                 try
                 {
                     if (session is null)
@@ -88,6 +88,7 @@ public static class ScreenshotComparator
                         var closest = differences.Find(x => x.IsMatch) ?? differences[0];
                         isMatch = closest.IsMatch;
                         drift = closest.Description;
+                        areas = closest.Areas;
                     }
                     else
                     {
@@ -119,7 +120,9 @@ public static class ScreenshotComparator
                         continue;
                     }
 
-                    visionFrames.Add(new(sample, frame, distance, frameThreshold, drift, baselines, newPng, prompt(sample) with { ExtraHint = meta.ClaudeFallbackHint }));
+                    visionFrames.Add(new(sample, frame, distance, frameThreshold, drift, baselines.Count, isEditor
+                        ? () => EditorPictureJudge.Judge(baselines[0], newPng, areas)
+                        : () => ClaudeVisionFallback.Compare(baselines, newPng, GameplayComparisonPrompt.Default with { ExtraHint = meta.ClaudeFallbackHint })));
                     continue;
                 }
 
@@ -130,12 +133,12 @@ public static class ScreenshotComparator
         // Each vision check waits seconds on the network: ask them in parallel
         var verdicts = new ClaudeVisionFallback.Verdict[visionFrames.Count];
         Parallel.For(0, visionFrames.Count, new ParallelOptions { MaxDegreeOfParallelism = VisionParallelism },
-            i => verdicts[i] = ClaudeVisionFallback.Compare(visionFrames[i].Baselines, visionFrames[i].Capture, visionFrames[i].Prompt));
+            i => verdicts[i] = visionFrames[i].Judge());
         for (var i = 0; i < visionFrames.Count; i++)
         {
-            var (sample, frame, distance, threshold, drift, baselines, _, _) = visionFrames[i];
+            var (sample, frame, distance, threshold, drift, baselineCount, _) = visionFrames[i];
             var verdict = verdicts[i];
-            var detail = $"{drift} (vs {baselines.Count} baseline(s)); claude: {verdict.Reason}";
+            var detail = $"{drift} (vs {baselineCount} baseline(s)); claude: {verdict.Reason}";
             results.Add(new ComparisonResult(sample, frame, distance, threshold, verdict.Pass ? "ok-via-claude" : "drift", detail, verdict.Reason));
         }
 
@@ -262,7 +265,7 @@ public static class ScreenshotComparator
 
     private readonly record struct FrameMetadata(float? Threshold, bool ClaudeFallbackEnabled, string? ClaudeFallbackHint);
 
-    private readonly record struct VisionFrame(string Sample, string Frame, float? Distance, float Threshold, string Drift, List<string> Baselines, string Capture, ComparisonPrompt Prompt);
+    private readonly record struct VisionFrame(string Sample, string Frame, float? Distance, float Threshold, string Drift, int BaselineCount, Func<ClaudeVisionFallback.Verdict> Judge);
 }
 
 /// <summary>One row per (sample, frame) compared. <see cref="Lpips"/> is null for status="new" / "missing" / "error", and

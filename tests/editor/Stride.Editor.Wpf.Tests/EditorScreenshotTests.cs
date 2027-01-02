@@ -46,8 +46,7 @@ public class EditorScreenshotTests
 
     public static IEnumerable<object[]> Fixtures()
     {
-        // (fixtureName, optional template GUID to instantiate and upgrade before opening, timeout-minutes);
-        // the comparison prompt of each fixture is EditorComparisonPrompt.ForFixture, which the vision gate uses too
+        // (fixtureName, optional template GUID to instantiate and upgrade before opening, timeout-minutes)
         yield return new object?[] { "EmptyEditor",   (Guid?)null,                                             3 };
         yield return new object?[] { "TopDownCreate", (Guid?)null,                                             8 };
         yield return new object?[] { "TopDownLoad",   (Guid?)new Guid("A363FBC5-89EF-4E7A-B870-6D070813D034"), 5 };
@@ -154,8 +153,7 @@ public class EditorScreenshotTests
         // Compare against baselines. Filter to this fixture so the same captureRoot can host
         // multiple fixtures' captures across test invocations.
         var results = ScreenshotComparator.Compare(captureRoot, baselineDir,
-            sampleFilter: fixtureName, prompt: EditorComparisonPrompt.ForFixture,
-            deferWhenVisionUnavailable: true, comparePixels: true);
+            sampleFilter: fixtureName, deferWhenVisionUnavailable: true, isEditor: true);
         Assert.True(results.Count > 0, $"{fixtureName} has neither captures nor baselines in {Path.Combine(baselineDir, fixtureName)}: nothing was compared");
 
         foreach (var r in results)

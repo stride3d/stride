@@ -31,9 +31,8 @@ if (newDir is null || baselineDir is null)
     return 2;
 }
 
-// The prompt the capturing test used for each sample, and how it compared. Null → Compare uses the gameplay prompt.
+// Compared like the test that captured them
 var isEditor = string.Equals(promptKind, "editor", StringComparison.OrdinalIgnoreCase);
-Func<string, ComparisonPrompt>? prompt = isEditor ? EditorComparisonPrompt.ForFixture : null;
 
 // Collect the frames the keyless run deferred. These MUST be resolved to a passing status here.
 var expectedDeferred = new HashSet<(string Sample, string Frame)>();
@@ -72,7 +71,7 @@ try
 {
     // Key present here → ClaudeVisionFallback runs inline; deferWhenVisionUnavailable left false so a
     // missing key (shouldn't happen in the gate) fails closed to "drift" rather than re-deferring.
-    results = ScreenshotComparator.Compare(newDir, baselineDir, prompt: prompt, comparePixels: isEditor);
+    results = ScreenshotComparator.Compare(newDir, baselineDir, isEditor: isEditor);
 }
 catch (Exception ex)
 {
@@ -155,7 +154,7 @@ string Summary()
 static (string Icon, string Meaning) Legend(string status) => status switch
 {
     "ok-via-claude" => ("✅", "the pictures differed, Claude accepted it"),
-    "drift" => ("❌", "the pictures differed, Claude rejected it (or no Claude for this frame)"),
+    "drift" => ("❌", "the pictures differed, and Claude did not accept it (or was not asked)"),
     "new" => ("🆕", "no baseline yet"),
     "error" => ("💥", "the comparison threw"),
     "missing" => ("❓", "a baseline with no capture"),

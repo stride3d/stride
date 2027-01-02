@@ -52,7 +52,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The frames are compared pixel by pixel, with Claude vision as a tiebreak on those that differ. With
+  # The frames are compared pixel by pixel, and Claude says why one differs: only a random difference passes. With
   # ANTHROPIC_API_KEY the comparator resolves them inline; without it (typical on fork PRs, where secrets
   # aren't exposed) they are marked "deferred" in <fixture>/vision-deferred.json, and
   # pr-screenshot-vision-gate re-judges them with the key on the uploaded artifacts.
@@ -170,6 +170,8 @@ jobs:
           Write-Host "=== User NuGet.Config ==="
           if (Test-Path "$env:APPDATA\NuGet\NuGet.Config") { Get-Content "$env:APPDATA\NuGet\NuGet.Config" }
 
+      - uses: ./.github/actions/vision-change
+
       # EditorScreenshotTests.Capture is an xunit [Theory] over Fixtures(); each entry spawns
       # the AutoTesting CLI as a subprocess (per-fixture WPF singleton-state isolation),
       # snapshots the runner output into <worktree>/ui-test-out-dpi<N>/<fixture>/, then runs
@@ -182,6 +184,7 @@ jobs:
           # Called by another workflow: the key it passes. Run on its own (dispatch): the screenshots key.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY || secrets.ANTHROPIC_API_KEY_SCREENSHOTS }}
           STRIDE_VISION_USAGE_FILE: ${{ runner.temp }}/vision-usage.tsv
+          STRIDE_VISION_CHANGE_FILE: ${{ runner.temp }}/vision-change.json
         run: |
           $coverageArgs = if ($env:COVERAGE_SETTINGS) { @('--settings', $env:COVERAGE_SETTINGS) } else { @() }
           dotnet test tests\editor\Stride.Editor.Wpf.Tests\Stride.Editor.Wpf.Tests.csproj `
