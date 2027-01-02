@@ -172,7 +172,11 @@ internal sealed class ModelDeformationRenderer : IModelDeformer, IDisposable
             var blendMatrices = model.MeshInfos[meshIndex].BlendMatrices;
             instance.Schedule(deformMorph ? model.GetMorphWeights(meshIndex) : instance.ZeroWeights, deformSkin ? blendMatrices : Array.Empty<Matrix4x4>(), world, deformMorph);
             if (compute)
+            {
                 instance.Mesh.Skinning = deformSkin ? null : mesh.Skinning;
+                // The views pick the render meshes by the level of the mesh which they draw
+                instance.Mesh.LodLevel = mesh.LodLevel;
+            }
             for (int pass = 0; pass < materialInfo.MeshCount; pass++)
             {
                 var rendered = renderModel.Meshes[materialInfo.MeshStartIndex + pass];

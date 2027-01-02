@@ -8,6 +8,7 @@ using Stride.Assets.Presentation.ViewModels;
 using Stride.Core;
 using Stride.Core.Assets.Editor.Quantum.NodePresenters.Keys;
 using Stride.Core.Assets.Presentation.Quantum.NodePresenters;
+using Stride.Rendering;
 
 namespace Stride.Assets.Editor.Quantum.NodePresenters.Updaters;
 
@@ -15,6 +16,15 @@ internal sealed class ModelAssetNodeUpdater : AssetNodePresenterUpdaterBase
 {
     protected override void UpdateNode(IAssetNodePresenter node)
     {
+        // Models and prefab models have the same LOD level entries
+        if (node.Asset?.Asset is ModelAsset or PrefabModelAsset && node.Parent?.Name == nameof(ModelAsset.Lods) && !node.Index.IsEmpty)
+        {
+            var level = node.Index.Int;
+            var isLast = level == ((List<ModelLod>)node.Parent.Value).Count - 1;
+            node.DisplayName = isLast ? $"Level {level} / Cull size" : $"Level {level}";
+            node.AttachedProperties.Set(NumericData.MinimumKey, 0f);
+        }
+
         if (node.Asset is not ModelViewModel)
             return;
 

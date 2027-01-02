@@ -60,6 +60,11 @@ namespace Stride.Rendering
         internal float MaximumDistance;
 
         /// <summary>
+        /// The view whose LOD levels this view draws.
+        /// </summary>
+        internal RenderView LodView;
+
+        /// <summary>
         /// The view matrix for this view.
         /// </summary>
         public Matrix4x4 View = Matrix4x4.Identity;

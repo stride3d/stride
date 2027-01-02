@@ -236,6 +236,11 @@ namespace Stride.Engine.Tests
                     () => Scene.Entities.Add(donuts[0]),
                     () => component.Model = unskinnedModel,
                     () => component.Model = originalModel,
+                    () =>
+                    {
+                        foreach (var mesh in originalModel.Meshes)
+                            mesh.LodLevel = 1;
+                    },
                 ];
                 for (int index = 0; index < transitions.Length; index++)
                 {
@@ -424,6 +429,8 @@ namespace Stride.Engine.Tests
                 for (int pass = 0; pass < material.MeshCount; pass++)
                 {
                     var renderedMesh = renderedModel.Meshes[material.MeshStartIndex + pass];
+                    // The views pick the render meshes by the level of the mesh which they draw
+                    Assert.Equal(sourceMesh.LodLevel, renderedMesh.Mesh.LodLevel);
                     if (compute)
                     {
                         Assert.NotSame(sourceMesh, renderedMesh.Mesh);
