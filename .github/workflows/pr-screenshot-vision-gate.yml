@@ -142,9 +142,7 @@ jobs:
           STRIDE_VISION_USAGE_FILE: ${{ runner.temp }}/vision-usage.tsv
           STRIDE_VISION_CHANGE_FILE: ${{ runner.temp }}/vision-change.json
           DOTNET_NUGET_SIGNATURE_VERIFICATION: "false"
-          # Event data through the environment, never spliced into the script
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          SUMMARY: ${{ runner.temp }}/vision-gate-summary.md
         run: |
           cli="tests/infra/Stride.ScreenshotComparator.VisionGate/Stride.ScreenshotComparator.VisionGate.csproj"
           rc=0
@@ -163,7 +161,8 @@ jobs:
             golds="."
           fi
           golds_url="https://github.com/$GITHUB_REPOSITORY/blob/$(git -C "$golds" rev-parse HEAD)"
-          report=(--summary "$GITHUB_STEP_SUMMARY" --failures "$failures")
+          worst="$RUNNER_TEMP/vision-gate-worst"
+          report=(--summary "$SUMMARY" --failures "$failures" --worst "$worst")
 
           # Enduser sample captures → committed sample fixtures as gold (gameplay vision prompt).
           enduser_baseline="$golds/tests/enduser/Stride.Samples.Tests/Fixtures"
@@ -204,16 +203,12 @@ jobs:
             echo "::endgroup::"
           done
 
-          # Under the tables, when a frame was judged
-          if [ -s "$GITHUB_STEP_SUMMARY" ]; then
-            {
-              echo "Captures: the artifacts of the [screenshot run]($RUN_URL), or"
-              echo
-              echo '```'
-              echo "gh run download $RUN_ID -R $GITHUB_REPOSITORY -n <artifact>"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+          # The names start with the number of pixels that differ: the worst picture is the last one
+          n=0
+          for picture in $(printf '%s\n' "$worst"/*.png | sort -r); do
+            n=$((n + 1))
+            echo "worst-$n=$picture" >> "$GITHUB_OUTPUT"
+          done
 
           if [ "$captured" = false ]; then
             # No screenshots-* artifacts → no screenshot suite ran (or it ran with nothing deferred):
@@ -225,6 +220,62 @@ jobs:
           fi
           echo "captured=$captured" >> "$GITHUB_OUTPUT"
           echo "result=$rc" >> "$GITHUB_OUTPUT"
+
+      # Not zipped, so that the links of the summary open the pictures in the browser: one file per artifact
+      - name: Upload the worst failure
+        id: upload-worst-1
+        if: steps.gate.outputs.worst-1 != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.gate.outputs.worst-1 }}
+          archive: false
+          overwrite: true
+
+      - name: Upload the second worst failure
+        id: upload-worst-2
+        if: steps.gate.outputs.worst-2 != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.gate.outputs.worst-2 }}
+          archive: false
+          overwrite: true
+
+      - name: Write the summary
+        if: always() && steps.gate.outcome != 'skipped'
+        env:
+          # Event data and file names through the environment, never spliced into the script
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          SUMMARY: ${{ runner.temp }}/vision-gate-summary.md
+          WORST_1: ${{ steps.gate.outputs.worst-1 }}
+          WORST_1_URL: ${{ steps.upload-worst-1.outputs.artifact-url }}
+          WORST_2: ${{ steps.gate.outputs.worst-2 }}
+          WORST_2_URL: ${{ steps.upload-worst-2.outputs.artifact-url }}
+        run: |
+          # No frame was judged
+          [ -s "$SUMMARY" ] || exit 0
+          # <pixels that differ>-<sample>-<frame>.png
+          link() {
+            name="$(basename "$1" .png)"
+            [ -z "$2" ] || echo "- [${name#*-}]($2)"
+          }
+          {
+            if [ -n "$WORST_1_URL$WORST_2_URL" ]; then
+              echo "**Worst failures**, baseline on the left and capture on the right (GitHub login needed):"
+              echo
+              link "$WORST_1" "$WORST_1_URL"
+              link "$WORST_2" "$WORST_2_URL"
+              echo
+            fi
+            cat "$SUMMARY"
+            echo "Captures: the artifacts of the [screenshot run]($RUN_URL), or"
+            echo
+            echo '```'
+            echo "gh run download $RUN_ID -R $GITHUB_REPOSITORY -n <artifact>"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: ./.github/actions/vision-usage
         if: always() && steps.gate.outcome != 'skipped'
