@@ -1,5 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Avalonia.Controls"
              xmlns:dockt="using:Dock.Avalonia.Themes.Fluent"
              xmlns:dockc="using:Dock.Avalonia.Controls"
              x:Class="Stride.GameStudio.Avalonia.App"
@@ -10,6 +11,8 @@
       <ResourceDictionary.MergedDictionaries>
         <!-- The control themes of the editor host (the preview view); the plugins merge theirs when they initialize -->
         <ResourceInclude Source="avares://Stride.Editor.Avalonia/Themes/Generic.axaml"/>
+        <ResourceInclude Source="avares://Stride.Core.Presentation.Avalonia/Windows/GeometryResources.axaml"/>
+        <ResourceInclude Source="avares://Stride.Core.Presentation.Avalonia/Windows/TitleBar.axaml" />
         <!-- The images of the editor, for the panels in the main window and in the floating windows -->
         <ResourceInclude Source="avares://Stride.Core.Assets.Editor.Avalonia/Views/ImageResources.axaml"/>
       </ResourceDictionary.MergedDictionaries>
@@ -116,6 +119,14 @@
     </FluentTheme>
     <!-- The docking of the panels and editors of the main window -->
     <dockt:DockFluentTheme/>
+    <!-- TitleBar related styling-->
+    <Style Selector="Window">
+      <Setter Property="WindowDecorations" Value="{OnPlatform BorderOnly, macOS=Full, x:TypeArguments=controls:WindowDecorations}" />
+      <Setter Property="ExtendClientAreaToDecorationsHint" Value="True" />
+      <Setter Property="Padding">
+        <OnPlatform x:TypeArguments="Thickness" Default="4,32,4,4" macOS="0,0,0,0" />
+      </Setter>
+    </Style>
     <!-- Dock draws no background under its documents, which show the window's color: they take the editors' -->
     <Style Selector="dockc|DocumentControl /template/ Border#PART_Border">
       <Setter Property="Background" Value="{DynamicResource DockSurfaceEditorBrush}"/>
