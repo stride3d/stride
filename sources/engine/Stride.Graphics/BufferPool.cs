@@ -9,11 +9,11 @@ namespace Stride.Graphics
     internal class BufferPool : IDisposable
     {
 #if STRIDE_GRAPHICS_API_DIRECT3D12
-        private const bool UseBufferOffsets = true;
+        internal const bool UseBufferOffsets = true;
 #elif STRIDE_GRAPHICS_API_VULKAN
-        private const bool UseBufferOffsets = true;
+        internal const bool UseBufferOffsets = true;
 #else
-        private const bool UseBufferOffsets = false;
+        internal const bool UseBufferOffsets = false;
 #endif
 
         private readonly int constantBufferAlignment;
@@ -138,7 +138,7 @@ namespace Stride.Graphics
                         if (bufferPoolAllocationResult.Buffer != null)
                             bufferPoolAllocationResult.Buffer.Dispose();
 
-                        bufferPoolAllocationResult.Buffer = Buffer.Constant.New(graphicsDevice, size, graphicsDevice.Features.HasResourceRenaming ? CpuAccess.Write : CpuAccess.None);
+                        bufferPoolAllocationResult.Buffer = Buffer.Constant.New(graphicsDevice, size);
                         //bufferPoolAllocationResult.Buffer = Buffer.New(graphicsDevice, size, BufferFlags.ConstantBuffer);
                     }
                 }

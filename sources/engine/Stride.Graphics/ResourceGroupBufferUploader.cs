@@ -20,9 +20,6 @@ namespace Stride.Graphics
     /// <seealso cref="ResourceGroup"/>
     public struct ResourceGroupBufferUploader
     {
-        /// <inheritdoc cref="GraphicsDeviceFeatures.HasResourceRenaming"/>
-        private bool hasResourceRenaming;
-
         private ResourceGroupBinding[] resourceGroupBindings;
 
         private const int INVALID_CONSTANT_BUFFER_SLOT = -1;
@@ -43,7 +40,8 @@ namespace Stride.Graphics
                             EffectDescriptorSetReflection descriptorSetLayouts,
                             EffectBytecode effectBytecode)
         {
-            hasResourceRenaming = graphicsDevice.Features.HasResourceRenaming;
+            // With buffer offsets, the constants are already in the transient memory of the frame
+            var needsConstantBuffers = !BufferPool.UseBufferOffsets;
 
             resourceGroupBindings = new ResourceGroupBinding[descriptorSetLayouts.Layouts.Count];
 
@@ -65,13 +63,13 @@ namespace Stride.Graphics
 
                     if (layoutEntry.Class == EffectParameterClass.ConstantBuffer)
                     {
-                        // For Constant Buffers, we need to create a preallocated Buffer
-                        var constantBuffer = effectBytecode.Reflection.ConstantBuffers.First(x => x.Name == layoutEntry.Key.Name);
-
-                        var bufferUsage = hasResourceRenaming ? CpuAccess.Write : CpuAccess.None;
-
                         resourceGroupBinding.ConstantBufferSlot = resourceIndex;
-                        resourceGroupBinding.PreAllocatedConstantBuffer = Buffer.Constant.New(graphicsDevice, constantBuffer.Size, bufferUsage);
+
+                        if (needsConstantBuffers)
+                        {
+                            var constantBuffer = effectBytecode.Reflection.ConstantBuffers.First(x => x.Name == layoutEntry.Key.Name);
+                            resourceGroupBinding.PreAllocatedConstantBuffer = Buffer.Constant.New(graphicsDevice, constantBuffer.Size);
+                        }
                     }
                 }
 
@@ -127,21 +125,13 @@ namespace Stride.Graphics
 
                     if (needUpdate)
                     {
-                        if (hasResourceRenaming)
-                        {
-                            var mappedConstantBuffer = commandList.MapInNewMemory(preAllocatedBuffer);
+                        var mappedConstantBuffer = commandList.MapInNewMemory(preAllocatedBuffer);
 
-                            MemoryUtilities.CopyWithAlignmentFallback(mappedConstantBuffer,
-                                                                      (void*) resourceGroup.ConstantBuffer.Data,
-                                                                      (uint) resourceGroup.ConstantBuffer.Size);
+                        MemoryUtilities.CopyWithAlignmentFallback(mappedConstantBuffer,
+                                                                  (void*) resourceGroup.ConstantBuffer.Data,
+                                                                  (uint) resourceGroup.ConstantBuffer.Size);
 
-                            commandList.UnmapNewMemory(preAllocatedBuffer);
-                        }
-                        else
-                        {
-                            var dataBox = new DataBox(resourceGroup.ConstantBuffer.Data, resourceGroup.ConstantBuffer.Size, slicePitch: 0);
-                            commandList.UpdateSubResource(preAllocatedBuffer, subResourceIndex: 0, dataBox);
-                        }
+                        commandList.UnmapNewMemory(preAllocatedBuffer);
                     }
 
                     // Bind the pre-allocated Constant Buffer to the resource group
