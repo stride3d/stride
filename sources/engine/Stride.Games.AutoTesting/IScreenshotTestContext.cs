@@ -25,6 +25,10 @@ public interface IScreenshotTestContext
     /// <summary>Yield until at least <paramref name="duration"/> of game time has elapsed.</summary>
     Task WaitTime(TimeSpan duration);
 
+    /// <summary>Yield until <paramref name="condition"/>, checked once per Update tick, is true.</summary>
+    /// <exception cref="TimeoutException">The condition is still false after one minute of real time.</exception>
+    Task WaitUntil(Func<bool> condition, string timeoutMessage);
+
     /// <summary>
     /// Capture the back buffer and write it as <c>screenshots/&lt;name&gt;.png</c>. Awaits the actual
     /// capture. <paramref name="threshold"/> is the LPIPS distance above which the comparator

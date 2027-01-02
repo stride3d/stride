@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -75,6 +76,7 @@ internal sealed class ScreenshotTestRunner
     private const string DoneFileName = "done.json";
     private const string ErrorLogName = "error.log";
     private const int ErrorLoggedExitCode = 102;
+    private static readonly TimeSpan WaitUntilTimeout = TimeSpan.FromMinutes(1);
 
     private readonly Game game;
     private readonly IScreenshotTest test;
@@ -375,6 +377,18 @@ internal sealed class ScreenshotTestRunner
             var deadline = runner.game.UpdateTime.Total + duration;
             while (runner.game.UpdateTime.Total < deadline)
                 await runner.game.Script.NextFrame();
+        }
+
+        public async Task WaitUntil(Func<bool> condition, string timeoutMessage)
+        {
+            // Real time: on slow frames, a limit in game time leaves only a few updates
+            var elapsed = Stopwatch.StartNew();
+            while (!condition())
+            {
+                if (elapsed.Elapsed > WaitUntilTimeout)
+                    throw new TimeoutException(timeoutMessage);
+                await runner.game.Script.NextFrame();
+            }
         }
 
         public Task Screenshot(string name, float threshold = 0.05f, object? claudeFallback = null)

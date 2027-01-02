@@ -30,23 +30,12 @@ public class ThirdPersonPlatformerScreenshots : IScreenshotTest
             .Select(entity => entity.Get<CharacterComponent>())
             .First(component => component != null);
         ctx.PressKey(Keys.Space);
-        await WaitUntil(ctx, () => !character.IsGrounded, "Pressing Space did not make the character jump.");
+        await ctx.WaitUntil(() => !character.IsGrounded, "Pressing Space did not make the character jump.");
         ctx.ReleaseKey(Keys.Space);
-        await WaitUntil(ctx, () => character.IsGrounded, "The character did not land.");
+        await ctx.WaitUntil(() => character.IsGrounded, "The character did not land.");
         await ctx.WaitTime(TimeSpan.FromMilliseconds(1500));
         await ctx.Screenshot("after-jump", claudeFallback: PoseHint);
         ctx.Exit();
-    }
-
-    private static async Task WaitUntil(IScreenshotTestContext ctx, Func<bool> condition, string timeoutMessage)
-    {
-        var deadline = ctx.Game.UpdateTime.Total + TimeSpan.FromSeconds(10);
-        while (!condition())
-        {
-            if (ctx.Game.UpdateTime.Total > deadline)
-                throw new TimeoutException(timeoutMessage);
-            await ctx.WaitFrames(1);
-        }
     }
 }
 #endif
