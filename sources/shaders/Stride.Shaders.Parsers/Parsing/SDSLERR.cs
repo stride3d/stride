@@ -109,6 +109,8 @@ public static class SDSLErrorMessages
     public const string SDSL0319 = "SDSL0319: {0} is not a type in SDSL. Write SamplerState, or SamplerComparisonState for a comparison sampler.";
     public const string SDSL0320 = "SDSL0320: {0}: a typed buffer can't hold a bool, as its elements are read and written in a texel format, and none holds a bool. Write {1} instead, with 1 for true and 0 for false, and compare the value with 0 where you read it.";
     public const string SDSL0321 = "SDSL0321: The initial value of static {0} ({1}) {2}. It can read constants, members, and the statics declared before it, and call intrinsics and the methods of a shader that {3} doesn't inherit. Compute the value where it is used, or in a method.";
+    /// <summary>SDSL0321, found in a method that the initial value calls when the effect is mixed.</summary>
+    public const string SDSL0321Mixed = "SDSL0321: The initial value of static {0} {1}. The statics of an effect are set in the order of its shaders, those of a shader after those of the shaders it inherits. Compute the value where it is used, or in a method.";
     public const string SDSL0322 = "SDSL0322: The initial value of static {0} {1}. It can't write members, statics or buffers, read streams, or do what only a pixel shader does. Compute the value where it is used, or in a method.";
     public const string SDSL0323 = "SDSL0323: The value of constant {0} ({1}) is not a compile-time constant. To compute it when the shader runs, declare it static without const (static {2} {0} = {1};).";
     public const string SDSL0324 = "SDSL0324: {0} is not supported. {1}";

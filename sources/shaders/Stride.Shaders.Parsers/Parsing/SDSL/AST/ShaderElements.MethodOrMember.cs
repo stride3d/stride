@@ -357,13 +357,13 @@ public sealed partial class ShaderMember(
     }
 
     /// <summary>
-    /// Reports what an initial value can't read or call (SDSL0321): a static set after it, streams, a composition, and a method that
-    /// a shader can override. The writes and the pixel-only operations, also those of the methods it calls, are reported when the
-    /// effect is mixed (SDSL0322).
+    /// Reports what an initial value can't read or call (SDSL0321): a static set after it, streams, a composition, and a method of its
+    /// shader, of a shader it inherits or of a composition. What the methods it calls do, and the writes and the pixel-only operations,
+    /// are checked when the effect is mixed, once every override is known (SDSL0321, SDSL0322).
     /// </summary>
     private sealed class InitializerChecker(ShaderMember member, SymbolTable table, HashSet<string> laterStatics) : NodeWalker
     {
-        // Shader.Method() on a shader that the current one doesn't inherit: no shader of the effect overrides it there
+        // Shader.Method() on a shader that the current one doesn't inherit
         private readonly HashSet<MethodCall> staticCalls = [];
 
         public override void VisitAccessorChainExpression(AccessorChainExpression accessorChainExpression)

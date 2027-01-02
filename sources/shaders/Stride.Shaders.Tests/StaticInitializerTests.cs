@@ -8,9 +8,10 @@ namespace Stride.Shaders.Parsers.Tests;
 
 /// <summary>
 /// The initial value of a static is computed when an entry point starts. It reads constants, members, the statics declared before
-/// it, and calls intrinsics and the methods of shaders that its shader doesn't inherit (SDSL0321). It changes nothing, reads no
-/// stream and does nothing that only a pixel shader does, nor do the methods it calls (SDSL0322). The values it reads are checked
-/// by the render tests <c>StaticFromMember</c>, <c>StaticFromCBuffer</c> and <c>StaticFromMemberInCompositions</c>.
+/// it, and calls intrinsics and the methods of shaders that its shader doesn't inherit, which read only what is set before it too
+/// (SDSL0321). It changes nothing, reads no stream and does nothing that only a pixel shader does, nor do the methods it calls
+/// (SDSL0322). The values it reads are checked by the render tests <c>StaticFromMember</c>, <c>StaticFromCBuffer</c> and
+/// <c>StaticFromMemberInCompositions</c>.
 /// </summary>
 public class StaticInitializerTests : IDisposable
 {
@@ -41,12 +42,24 @@ public class StaticInitializerTests : IDisposable
         {
             stream float Depth;
             static float Counter;
+            static float Two = 2;
 
-            static float Twice(float value) { return value * 2; }
+            static float Twice(float value) { return value * Two; }
             static float Increment() { Counter += 1; return Counter; }
             static float Split(float value, out float rest) { rest = value; return value; }
             static float ReadDepth() { return streams.Depth; }
             static float Slope(float value) { return ddx(value); }
+        };
+        """;
+
+    private const string Override = """
+        namespace Stride.Shaders.Tests;
+
+        shader StaticInitializerOverride : StaticInitializerHelpers
+        {
+            static float Later = 3;
+
+            override static float Twice(float value) { return value * Later; }
         };
         """;
 
@@ -92,6 +105,14 @@ public class StaticInitializerTests : IDisposable
         Assert.Contains($"SDSL0321: The initial value of static R ({value}) {reason}. It can read constants, members, and the statics declared before it, and call intrinsics and the methods of a shader that StaticInitializer doesn't inherit.", log);
     }
 
+    [Fact]
+    public void OverrideReadsOnlyWhatIsSetBefore()
+    {
+        var (ok, log) = Mix("static float R = StaticInitializerHelpers.Twice(X);", "StaticInitializer", "StaticInitializerOverride");
+        Assert.False(ok);
+        Assert.Contains("StaticInitializerOverride.sdsl(7,5): SDSL0321: The initial value of static R calls Twice, which reads static Later before it is set.", log);
+    }
+
     [Theory]
     [InlineData("static float R = ddx(X);", "computes a screen-space derivative (ddx, ddy or fwidth)")]
     [InlineData("static float R = StaticInitializerHelpers.Increment();", "calls Increment, which writes Counter")]
@@ -120,10 +141,13 @@ public class StaticInitializerTests : IDisposable
         Assert.Contains("SDSL0323: The value of constant R (X) is not a compile-time constant. To compute it when the shader runs, declare it static without const (static float R = X;).", log);
     }
 
-    private (bool ok, string log) Mix(string members)
+    private (bool ok, string log) Mix(string members) => Mix(members, "StaticInitializer");
+
+    private (bool ok, string log) Mix(string members, params string[] mixins)
     {
         File.WriteAllText(Path.Combine(sourceDir.FullName, "StaticInitializerBase.sdsl"), Base);
         File.WriteAllText(Path.Combine(sourceDir.FullName, "StaticInitializerHelpers.sdsl"), Helpers);
+        File.WriteAllText(Path.Combine(sourceDir.FullName, "StaticInitializerOverride.sdsl"), Override);
         File.WriteAllText(Path.Combine(sourceDir.FullName, "StaticInitializerComposed.sdsl"), Composed);
         File.WriteAllText(Path.Combine(sourceDir.FullName, "StaticInitializer.sdsl"), $$"""
             namespace Stride.Shaders.Tests;
@@ -141,12 +165,14 @@ public class StaticInitializerTests : IDisposable
             };
             """);
 
+        var source = new ShaderMixinSource();
+        source.Mixins.AddRange(mixins.Select(x => new ShaderClassSource(x)));
         var log = new LoggerResult();
         bool ok;
         try
         {
             ok = new ShaderMixer(new ShaderLoader(sourceDir.FullName, "./assets/Stride/SDSL"))
-                .MergeSDSL(new ShaderClassSource("StaticInitializer"), new ShaderMixer.Options(true), log, out _, out _, out _, out _);
+                .MergeSDSL(source, new ShaderMixer.Options(true), log, out _, out _, out _, out _);
         }
         catch (InvalidOperationException e)
         {
