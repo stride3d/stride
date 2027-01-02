@@ -331,6 +331,7 @@ namespace Stride.Graphics
                 if (frame >= (ulong)MaxFramesOfUploads)
                     Frames.Wait(frame + 1 - (ulong)MaxFramesOfUploads);
                 FrameTemporaryResources.ReleaseCompleted(Frames);
+                TrimRetiredBufferAllocations();
             }
             UploadBuffers.Reclaim();
             TransientBuffers.Reclaim();

@@ -2227,9 +2227,8 @@ namespace Stride.Graphics
             // Map's memory is the native buffer this replaces
             buffer.ThrowIfMapped();
 
-            // The old native buffer is released once the Command Lists that use it have completed
-            buffer.OnDestroyed();
-            buffer.Recreate(IntPtr.Zero);
+            // Commands that are recorded or in flight keep reading the old native buffer
+            buffer.Rename();
             RebindBuffer(buffer);
             buffer.MarkRecreated();
             RebindDescriptorSets(buffer);
