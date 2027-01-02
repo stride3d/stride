@@ -113,6 +113,33 @@ internal static class BarrierMapping
         BarrierLayout.IndirectArgument => D3D12BarrierSync.ExecuteIndirect,
         _ => D3D12BarrierSync.All,
     };
+
+    /// <summary>
+    ///   Gets the sync and access flags of a Buffer in a layout. In <see cref="BarrierLayout.Common"/>, a Buffer that the
+    ///   GPU only reads is back to the uses its flags allow: a barrier for any use waits for the whole GPU, which is much
+    ///   slower when many Buffers are uploaded.
+    /// </summary>
+    internal static (D3D12BarrierSync Sync, D3D12BarrierAccess Access) ToEnhancedBufferScope(BufferFlags flags, BarrierLayout layout)
+    {
+        var sync = D3D12BarrierSync.None;
+        var access = D3D12BarrierAccess.Common;
+
+        if (layout == BarrierLayout.Common && !flags.HasFlag(BufferFlags.UnorderedAccess))
+        {
+            if (flags.HasFlag(BufferFlags.VertexBuffer))
+                (sync, access) = (sync | D3D12BarrierSync.VertexShading, access | D3D12BarrierAccess.VertexBuffer);
+            if (flags.HasFlag(BufferFlags.IndexBuffer))
+                (sync, access) = (sync | D3D12BarrierSync.InputAssembler, access | D3D12BarrierAccess.IndexBuffer);
+            if (flags.HasFlag(BufferFlags.ConstantBuffer))
+                (sync, access) = (sync | D3D12BarrierSync.AllShading, access | D3D12BarrierAccess.ConstantBuffer);
+            if (flags.HasFlag(BufferFlags.ShaderResource))
+                (sync, access) = (sync | D3D12BarrierSync.AllShading, access | D3D12BarrierAccess.ShaderResource);
+            if (flags.HasFlag(BufferFlags.ArgumentBuffer))
+                (sync, access) = (sync | D3D12BarrierSync.ExecuteIndirect, access | D3D12BarrierAccess.IndirectArgument);
+        }
+
+        return sync != D3D12BarrierSync.None ? (sync, access) : (ToEnhancedSync(layout), ToEnhancedAccess(layout));
+    }
 }
 
 #endif

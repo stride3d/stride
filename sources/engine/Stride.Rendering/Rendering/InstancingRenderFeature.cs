@@ -306,7 +306,6 @@ namespace Stride.Rendering
                     indexBuffer?.Dispose();
 
                     int capacity = (int)BitOperations.RoundUpToPowerOf2((uint)count);
-                    // Not CpuAccess.Write, although written each frame: Direct3D 12 creates a new native buffer for each write of such a buffer
                     indexBuffer = Buffer.New<uint>(context.GraphicsDevice, capacity, BufferFlags.ShaderResource | BufferFlags.StructuredBuffer, CpuAccess.None);
                     entry.IndexBuffers[level] = indexBuffer;
                 }
@@ -322,7 +321,6 @@ namespace Stride.Rendering
                 }
 
                 SetBufferData(context.CommandList, indexBuffer, levelIndices, count);
-                context.CommandList.ResourceBarrierTransition(indexBuffer, BarrierLayout.ShaderResource);
             }
         }
     }

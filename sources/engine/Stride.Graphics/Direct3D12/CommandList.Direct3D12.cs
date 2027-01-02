@@ -678,17 +678,16 @@ namespace Stride.Graphics
         }
 
         /// <summary>
-        ///   Moves a Graphics Resource, or one subresource of it, to the layout of a copy, and keeps in
-        ///   <paramref name="transitions"/> the layouts of the subresources of a Texture it moves, so
-        ///   <see cref="RestoreAfterTransfer"/> can put them back. A Buffer has no layout to put back.
+        ///   Moves a Texture, or one subresource of it, to the layout of a copy, and keeps in
+        ///   <paramref name="transitions"/> the layouts of the subresources it moves, so
+        ///   <see cref="RestoreAfterTransfer"/> can put them back.
         /// </summary>
-        private void BeginTransfer(GraphicsResource resource, BarrierLayout transferLayout, List<SubresourceTransition> transitions, uint subresource = uint.MaxValue)
+        private void BeginTransfer(Texture texture, BarrierLayout transferLayout, List<SubresourceTransition> transitions, uint subresource = uint.MaxValue)
         {
-            ResourceBarrierTransition(resource, transferLayout, subresource);
+            ResourceBarrierTransition(texture, transferLayout, subresource);
 
             transitions.Clear();
-            if (resource is Texture)
-                transitions.AddRange(barrierTransitions);
+            transitions.AddRange(barrierTransitions);
         }
 
         /// <summary>
@@ -696,16 +695,24 @@ namespace Stride.Graphics
         ///   had no defined layout keeps the transfer one, so a copy destination keeps what was written. The destination
         ///   goes back first: when the source is the same Texture, it ends in the layout it had before the copy.
         /// </summary>
-        private void RestoreAfterTransfer(GraphicsResource resource, List<SubresourceTransition> transitions)
+        private void RestoreAfterTransfer(Texture texture, List<SubresourceTransition> transitions)
         {
-            if (resource is not Texture texture)
-                return;
-
             foreach (var transition in transitions)
             {
                 if (transition.LayoutBefore != BarrierLayout.Undefined)
                     ResourceBarrierTransition(texture.RootTexture, transition.LayoutBefore, transition.Subresource);
             }
+        }
+
+        /// <summary>
+        ///   After a copy read or wrote a Buffer, makes it ready for every use its flags allow, as the other graphics APIs
+        ///   do: the caller needs no barrier before the draw or dispatch that reads it.
+        /// </summary>
+        private void EndBufferTransfer(Buffer buffer)
+        {
+            // Only the CPU uses a readback Buffer, once the submission has completed
+            if (buffer.CpuAccess != CpuAccess.Read)
+                ResourceBarrierTransition(buffer, BarrierLayout.Common);
         }
 
         /// <summary>
@@ -777,10 +784,9 @@ namespace Stride.Graphics
                 }
                 else
                 {
-                    var syncBefore = BarrierMapping.ToEnhancedSync(desc.LayoutBefore);
-                    var syncAfter = BarrierMapping.ToEnhancedSync(desc.LayoutAfter);
-                    var accessBefore = BarrierMapping.ToEnhancedAccess(desc.LayoutBefore);
-                    var accessAfter = BarrierMapping.ToEnhancedAccess(desc.LayoutAfter);
+                    var bufferFlags = ((Buffer) desc.Resource).Flags;
+                    var (syncBefore, accessBefore) = BarrierMapping.ToEnhancedBufferScope(bufferFlags, desc.LayoutBefore);
+                    var (syncAfter, accessAfter) = BarrierMapping.ToEnhancedBufferScope(bufferFlags, desc.LayoutAfter);
 
                     bufferBarriers[bufferCount++] = new D3D12BufferBarrier
                     {
@@ -1814,6 +1820,9 @@ namespace Stride.Graphics
 
             NativeCommandList.CopyBufferRegion(destination.NativeResource, (ulong) destinationOffset, source.NativeResource, (ulong) sourceOffset, (ulong) size);
 
+            EndBufferTransfer(source);
+            EndBufferTransfer(destination);
+
             if (destination.CpuAccess == CpuAccess.Read)
             {
                 // Host access waits for the submission
@@ -1906,6 +1915,7 @@ namespace Stride.Graphics
             }
 
             RestoreAfterTransfer(texture, sourceTransferTransitions);
+            EndBufferTransfer(buffer);
 
             if (buffer.CpuAccess == CpuAccess.Read)
             {
@@ -1920,6 +1930,7 @@ namespace Stride.Graphics
             TrackUpload(buffer);
             ResourceBarrierTransition(buffer, BarrierLayout.CopySource);
             CopyFootprintToTexture(buffer.NativeResource, footprint, texture, subresource, region, plane);
+            EndBufferTransfer(buffer);
         }
 
         /// <summary>
@@ -2023,6 +2034,9 @@ namespace Stride.Graphics
 
             NativeCommandList.CopyBufferRegion(destinationBuffer.NativeResource, (ulong) destinationOffsetInBytes,
                                                                   sourceBuffer.NativeResource, SrcOffset: 0, NumBytes: sizeof(uint));
+
+            EndBufferTransfer(sourceBuffer);
+            EndBufferTransfer(destinationBuffer);
         }
 
         /// <summary>
@@ -2156,9 +2170,9 @@ namespace Stride.Graphics
             {
                 UpdateTexture(texture);
             }
-            else if (resource is Buffer)
+            else if (resource is Buffer buffer)
             {
-                UpdateBuffer();
+                UpdateBuffer(buffer);
             }
             else throw new InvalidOperationException("Unknown type of Graphics Resource");
 
@@ -2191,18 +2205,20 @@ namespace Stride.Graphics
             //
             // Updates a Buffer with data from CPU memory.
             //
-            void UpdateBuffer()
+            void UpdateBuffer(Buffer buffer)
             {
                 var uploadSize = region.Right - region.Left;
                 var uploadMemory = AllocateUploadMemory(uploadSize, alignment: 0, out var uploadBuffer, out var uploadOffset);
 
                 MemoryUtilities.CopyWithAlignmentFallback((void*) uploadMemory, (void*) sourceData.DataPointer, (uint) uploadSize);
 
-                ResourceBarrierTransition(resource, BarrierLayout.CopyDest);
+                ResourceBarrierTransition(buffer, BarrierLayout.CopyDest);
                 FlushResourceBarriers();
 
-                NativeCommandList.CopyBufferRegion(pDstBuffer: resource.NativeResource, DstOffset: (ulong)region.Left,
+                NativeCommandList.CopyBufferRegion(pDstBuffer: buffer.NativeResource, DstOffset: (ulong)region.Left,
                                                                       uploadBuffer.Resource, (ulong)uploadOffset, (ulong)uploadSize);
+
+                EndBufferTransfer(buffer);
             }
         }
 
