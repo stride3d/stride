@@ -373,7 +373,7 @@ partial class PackageSession
             var devProjectDirectory = NugetStore.TryGetDevRedirectProjectDirectory(libraryPath, library.Name);
             if (devProjectDirectory is not null)
             {
-                var manifestFile = FindDevRedirectManifest(Path.Combine(devProjectDirectory, library.Name + ".csproj"));
+                var manifestFile = FindDevRedirectManifest(Path.Combine(devProjectDirectory, library.Name + ".csproj"), libraryPath, out var isStubConfiguration);
                 AssetBuildManifest? manifest = null;
                 try
                 {
@@ -383,7 +383,7 @@ partial class PackageSession
                 {
                     log.Warning($"Could not read the build manifest [{manifestFile}] of [{library.Name}]", ex);
                 }
-                hostAssetAssemblies = WithDevBuildAssemblies(hostAssetAssemblies, manifest, manifestFile);
+                hostAssetAssemblies = WithDevBuildAssemblies(hostAssetAssemblies, isStubConfiguration ? manifest : null, manifestFile);
 
                 var sourceSdpkgPath = Path.Combine(devProjectDirectory, library.Name + Package.PackageFileExtension);
                 if (File.Exists(sourceSdpkgPath))

@@ -27,15 +27,31 @@ partial class PackageSession
     private Dictionary<string, Package.ProjectFiles>? loadProjectFiles;
 
     /// <summary>
-    /// Locates a dev-redirect package's build manifest: the newest <c>&lt;project&gt;.sdbuild</c> under the
-    /// project's <c>obj/</c>. The manifest's <c>ProjectAssets</c> list is platform-invariant, so any recent
-    /// one serves. Returns null when none exists (the project hasn't been built in manifest mode).
+    /// Locates the build manifest of the project a dev-redirect stub stands for: the one of the stub's configuration,
+    /// which the game and the editor run, else the newest one. Returns null when none exists (the project hasn't been
+    /// built in manifest mode).
     /// </summary>
-    private static string? FindDevRedirectManifest(string projectFile)
+    /// <param name="projectFile">The project in the checkout.</param>
+    /// <param name="stubDirectory">The installed package folder of the stub, or null when unknown.</param>
+    /// <param name="isStubConfiguration">False when the manifest is known to come from another configuration.</param>
+    private static string? FindDevRedirectManifest(string projectFile, string? stubDirectory, out bool isStubConfiguration)
     {
-        var projectDirectory = Path.GetDirectoryName(projectFile);
-        var objDirectory = projectDirectory != null ? Path.Combine(projectDirectory, "obj") : null;
-        if (objDirectory == null || !Directory.Exists(objDirectory))
+        var configuration = stubDirectory is not null
+            ? NugetStore.TryGetDevRedirectConfiguration(stubDirectory, Path.GetFileNameWithoutExtension(projectFile))
+            : null;
+        var manifestFile = FindNewestManifest(projectFile, configuration);
+        isStubConfiguration = configuration is null || manifestFile is not null;
+        return manifestFile ?? FindNewestManifest(projectFile);
+    }
+
+    /// <summary>
+    /// The newest <c>&lt;project&gt;.sdbuild</c> under the project's <c>obj/</c>, of <paramref name="configuration"/> only
+    /// when given. The platforms of a configuration list the same <c>ProjectAssets</c>, so any of them serves.
+    /// </summary>
+    private static string? FindNewestManifest(string projectFile, string? configuration = null)
+    {
+        var objDirectory = Path.Combine(Path.GetDirectoryName(projectFile)!, "obj", configuration ?? "");
+        if (!Directory.Exists(objDirectory))
             return null;
 
         var manifestName = Path.GetFileNameWithoutExtension(projectFile) + AssetBuildManifest.FileExtension;
@@ -85,7 +101,8 @@ partial class PackageSession
     /// The assemblies a dev-redirect package loads: its stub ships a copy of each assembly the checkout builds, taken
     /// when the stub was made. The checkout's build replaces that copy (the game builds against it too, through the
     /// stub's targets), so the session runs what the game runs and a rebuild reaches it; the other assemblies of the
-    /// package (a bundled dependency) stay.
+    /// package (a bundled dependency) stay. Without a manifest of the stub's configuration (null), the game runs the
+    /// stub's copies, and so does the session.
     /// </summary>
     private static List<string> WithDevBuildAssemblies(IEnumerable<string> packageAssemblies, AssetBuildManifest? manifest, string? manifestFile)
     {
@@ -166,7 +183,7 @@ partial class PackageSession
 
                 // Build-property declarations (the package kind, the companions with their replacements) are
                 // resolved by the build into the manifest; a project never built declares none yet
-                var manifestFile = FindDevRedirectManifest(projectPath);
+                var manifestFile = FindNewestManifest(projectPath);
                 if (manifestFile is not null)
                 {
                     try
@@ -559,8 +576,9 @@ partial class PackageSession
                     var devRedirectProject = projectDependency.Type == DependencyType.Package
                         ? Path.ChangeExtension(file, ".csproj")
                         : null;
+                    var isStubConfiguration = false;
                     var manifestFile = devRedirectProject != null && File.Exists(devRedirectProject)
-                        ? FindDevRedirectManifest(devRedirectProject)
+                        ? FindDevRedirectManifest(devRedirectProject, projectDependency.PackageDirectory, out isStubConfiguration)
                         : null;
 
                     if (manifestFile != null)
@@ -578,7 +596,7 @@ partial class PackageSession
                         // resolved name): the csproj-driven declarations come from the manifest,
                         // the identity from the authored sdpkg
                         devContainer.AssetNamespace = PackageContainer.ResolveAssetNamespace(devManifest?.AssetNamespace, devPackage.AuthoredName ?? devPackage.Meta.Name);
-                        devContainer.Assemblies.AddRange(WithDevBuildAssemblies(projectDependency.Assemblies, devManifest, manifestFile));
+                        devContainer.Assemblies.AddRange(WithDevBuildAssemblies(projectDependency.Assemblies, isStubConfiguration ? devManifest : null, manifestFile));
                         // The consumer's flattened graph already covers this package's dependencies; mark it
                         // ready so we don't recurse the whole engine project tree into the session.
                         devPackage.State = PackageState.DependenciesReady;

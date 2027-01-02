@@ -1623,9 +1623,20 @@ public partial class NugetStore : INugetDownloadProgress
         if (projectDirectory is null || props is null)
             return null;
 
-        var configuration = GetDevRedirectValue(props, "StrideDevConfiguration");
-        var outputDirectory = Path.Combine(projectDirectory, "bin", string.IsNullOrEmpty(configuration) ? "Debug" : configuration);
+        var outputDirectory = Path.Combine(projectDirectory, "bin", GetDevRedirectConfiguration(props));
         return Directory.Exists(outputDirectory) ? outputDirectory : null;
+    }
+
+    /// <summary>
+    /// The configuration (<c>StrideDevConfiguration</c>) whose build a dev-redirect stub installed at
+    /// <paramref name="packagePath"/> stands for, or null when the folder isn't such a stub.
+    /// </summary>
+    public static string? TryGetDevRedirectConfiguration(string packagePath, string packageId)
+    {
+        var props = LoadDevRedirectProps(packagePath, packageId);
+        return props is not null && !string.IsNullOrEmpty(GetDevRedirectValue(props, "StrideDevProjectDirectory"))
+            ? GetDevRedirectConfiguration(props)
+            : null;
     }
 
     /// <summary>
@@ -1641,13 +1652,13 @@ public partial class NugetStore : INugetDownloadProgress
             return assemblies;
 
         var root = GetDevRedirectValue(props, "StrideDevRoot") ?? string.Empty;
-        var configuration = GetDevRedirectValue(props, "StrideDevConfiguration");
+        var configuration = GetDevRedirectConfiguration(props);
         var hintPaths = props.Descendants(props.Name.Namespace + "Reference").Select(x => x.Element(props.Name.Namespace + "HintPath")?.Value.Trim());
         foreach (var hintPath in hintPaths.Where(x => !string.IsNullOrEmpty(x)))
         {
             var path = hintPath!
                 .Replace("$(StrideDevRoot)", root)
-                .Replace("$(StrideDevConfiguration)", string.IsNullOrEmpty(configuration) ? "Debug" : configuration)
+                .Replace("$(StrideDevConfiguration)", configuration)
                 .Replace('/', Path.DirectorySeparatorChar);
             if (path.Contains("$(StrideGraphicsApi)", StringComparison.Ordinal))
             {
@@ -1691,6 +1702,9 @@ public partial class NugetStore : INugetDownloadProgress
     /// </summary>
     private static string? GetDevRedirectValue(XElement props, string name)
         => props.Descendants(props.Name.Namespace + name).FirstOrDefault()?.Value.Trim();
+
+    private static string GetDevRedirectConfiguration(XElement props)
+        => GetDevRedirectValue(props, "StrideDevConfiguration") is { Length: > 0 } configuration ? configuration : "Debug";
 
     public string GetRedirectFile(NugetLocalPackage package) => GetRedirectFile(package.Path, package.Id);
 
