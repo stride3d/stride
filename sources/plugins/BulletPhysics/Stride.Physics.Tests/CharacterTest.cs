@@ -46,6 +46,48 @@ namespace Stride.Physics.Tests
         }
         
         [Fact]
+        public void WorldMatrixVersionFollowsTheCharacter()
+        {
+            var game = new CharacterTest();
+            game.Script.AddTask(async () =>
+            {
+                game.ScreenShotAutomationEnabled = false;
+
+                await game.Script.NextFrame();
+                await game.Script.NextFrame();
+
+                var character = game.SceneSystem.SceneInstance.RootScene.Entities.First(ent => ent.Name == "Character");
+                character.Get<CharacterComponent>().Orientation = Quaternion.CreateFromYawPitchRoll(0.3f, 0.2f, 0.1f);
+                var transform = character.Transform;
+
+                // The character falls to the ground
+                var moves = 0;
+                for (var frame = 0; frame < 60; frame++)
+                {
+                    var worldMatrix = transform.WorldMatrix;
+                    var version = transform.WorldMatrixVersion;
+                    await game.Script.NextFrame();
+                    if (transform.WorldMatrix == worldMatrix)
+                        continue;
+
+                    moves++;
+                    Assert.NotEqual(version, transform.WorldMatrixVersion);
+                }
+
+                Assert.NotEqual(0, moves);
+
+                // Then it stands still
+                var versionAtRest = transform.WorldMatrixVersion;
+                for (var frame = 0; frame < 10; frame++)
+                    await game.Script.NextFrame();
+                Assert.Equal(versionAtRest, transform.WorldMatrixVersion);
+
+                game.Exit();
+            });
+            RunGameTest(game);
+        }
+
+        [Fact]
         public void CharacterTest1()
         {
             var game = new CharacterTest();

@@ -507,20 +507,35 @@ namespace Stride.Engine
                 physicsTransform = ColliderShape.NegativeCenterMatrix * physicsTransform;
             }
 
-            //we need to extract scale only..
+            var transform = entity.Transform;
+            var parentMatrix = transform.Parent?.WorldMatrix ?? entity.Scene?.WorldMatrix ?? Matrix4x4.Identity;
+            Matrix4x4.InvertSafe(parentMatrix, out var inverseParentMatrix);
+
             Vector3 scale, translation;
-            Matrix4x4 rotation;
-            entity.Transform.WorldMatrix.Decompose(out scale, out rotation, out translation);
-
-            var scaling = Matrix4x4.CreateScale(scale);
-            entity.Transform.WorldMatrix = scaling * physicsTransform;
-
-            entity.Transform.UpdateLocalFromWorld();
-
             Quaternion rotQuat;
-            entity.Transform.LocalMatrix.Decompose(out scale, out rotQuat, out translation);
-            entity.Transform.Position = translation;
-            entity.Transform.Rotation = rotQuat;
+            (physicsTransform * inverseParentMatrix).Decompose(out scale, out rotQuat, out translation);
+            transform.Position = translation;
+            transform.Rotation = rotQuat;
+
+            if (transform.UseTRS)
+            {
+                transform.UpdateLocalMatrix();
+            }
+            else
+            {
+                //we need to extract scale only..
+                transform.LocalMatrix.Decompose(out scale, out Matrix4x4 _, out Vector3 _);
+                transform.LocalMatrix = Matrix4x4.CreateTransformation(scale, rotQuat, translation);
+            }
+
+            // The same product as in TransformComponent, so that the version stays the same while the body is at rest.
+            // UpdateWorldMatrix would also update the skeleton of the model.
+            var worldMatrix = transform.LocalMatrix * parentMatrix;
+            if (worldMatrix != transform.WorldMatrix)
+            {
+                transform.WorldMatrix = worldMatrix;
+                transform.MarkWorldMatrixChanged();
+            }
 
             if (DebugEntity == null) return;
 
@@ -529,9 +544,9 @@ namespace Stride.Engine
                 physicsTransform = ColliderShape.PositiveCenterMatrix * physicsTransform;
             }
 
-            physicsTransform.Decompose(out scale, out rotation, out translation);
+            physicsTransform.Decompose(out scale, out rotQuat, out translation);
             DebugEntity.Transform.Position = translation;
-            DebugEntity.Transform.Rotation = Quaternion.CreateFromRotationMatrix(rotation);
+            DebugEntity.Transform.Rotation = rotQuat;
         }
 
         /// <summary>

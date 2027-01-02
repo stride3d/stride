@@ -8,6 +8,7 @@ using Xunit;
 using Stride.Core;
 using Stride.Core.Mathematics;
 using Stride.Engine.Design;
+using Stride.Engine.Processors;
 using Stride.Rendering;
 using System.Numerics;
 
@@ -96,6 +97,36 @@ namespace Stride.Engine.Tests
             child.GetWorldTransformation(out var position, out var rotation, out _);
             AssertNearEqual(targetPosition, position);
             AssertNearEqual(targetRotation, rotation);
+        }
+
+        [Fact]
+        public void WorldMatrixVersionGrowsWhenTheWorldMatrixChanges()
+        {
+            var entityManager = new CustomEntityManager(new ServiceRegistry());
+            var parent = new Entity();
+            var child = new Entity { Transform = { Parent = parent.Transform, Position = Vector3.UnitY } };
+            entityManager.Add(parent);
+            var processor = entityManager.GetProcessor<TransformProcessor>();
+            processor.Draw(null);
+
+            var parentVersion = parent.Transform.WorldMatrixVersion;
+            var childVersion = child.Transform.WorldMatrixVersion;
+            processor.Draw(null);
+            Assert.Equal(parentVersion, parent.Transform.WorldMatrixVersion);
+            Assert.Equal(childVersion, child.Transform.WorldMatrixVersion);
+
+            // The child moves with its parent
+            parent.Transform.Position.X = 1;
+            processor.Draw(null);
+            Assert.NotEqual(parentVersion, parent.Transform.WorldMatrixVersion);
+            Assert.NotEqual(childVersion, child.Transform.WorldMatrixVersion);
+
+            // A move that the processor finds already applied still counts
+            childVersion = child.Transform.WorldMatrixVersion;
+            child.Transform.Position.Y = 2;
+            child.Transform.UpdateWorldMatrix();
+            processor.Draw(null);
+            Assert.NotEqual(childVersion, child.Transform.WorldMatrixVersion);
         }
 
         // The transformations lose precision, as all floating point operations: the values are compared with a tolerance
