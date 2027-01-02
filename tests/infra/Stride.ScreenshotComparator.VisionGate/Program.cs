@@ -11,11 +11,13 @@ using Stride.Tests.ScreenshotComparator;
 // PR-built code runs with the key.
 //
 // Usage: --new <captures-dir> --baseline <fixtures-dir> [--prompt gameplay|editor]
-//        [--summary <markdown-file>] [--baseline-url <url-of-fixtures-dir>] [--failures <file>]
+//        [--summary <markdown-file>] [--baseline-url <url-of-fixtures-dir>] [--failures <file>] [--worst <dir>]
 // --summary appends a table of the frames the gate judged (failed first, with Claude's reason) for the run page;
-// --failures appends one "<sample>/<frame>" line per failed frame, for the status the workflow posts.
+// --failures appends one "<sample>/<frame>" line per failed frame, for the status the workflow posts;
+// --worst names a folder that keeps, over the calls that share it, the two failed frames that differ the most, each as
+// one picture (see WorstPictures).
 
-string? newDir = null, baselineDir = null, promptKind = null, summaryFile = null, baselineUrl = null, failuresFile = null;
+string? newDir = null, baselineDir = null, promptKind = null, summaryFile = null, baselineUrl = null, failuresFile = null, worstDir = null;
 for (var i = 0; i < args.Length - 1; i++)
 {
     if (args[i] == "--new") newDir = args[i + 1];
@@ -24,10 +26,11 @@ for (var i = 0; i < args.Length - 1; i++)
     else if (args[i] == "--summary") summaryFile = args[i + 1];
     else if (args[i] == "--baseline-url") baselineUrl = args[i + 1];
     else if (args[i] == "--failures") failuresFile = args[i + 1];
+    else if (args[i] == "--worst") worstDir = args[i + 1];
 }
 if (newDir is null || baselineDir is null)
 {
-    Console.Error.WriteLine("usage: --new <captures-dir> --baseline <fixtures-dir> [--prompt gameplay|editor] [--summary <file>] [--baseline-url <url>] [--failures <file>]");
+    Console.Error.WriteLine("usage: --new <captures-dir> --baseline <fixtures-dir> [--prompt gameplay|editor] [--summary <file>] [--baseline-url <url>] [--failures <file>] [--worst <dir>]");
     return 2;
 }
 
@@ -112,6 +115,8 @@ if (summaryFile is not null)
     File.AppendAllText(summaryFile, Summary());
 if (failuresFile is not null && failed.Count > 0)
     File.AppendAllLines(failuresFile, failed.Select(f => $"{f.Sample}/{f.Frame}"));
+if (worstDir is not null)
+    WorstPictures.Update(worstDir, results.Where(r => r.Status == "drift"), newDir, baselineDir);
 
 if (exit == 0)
     Console.WriteLine($"[gate] OK — {expectedDeferred.Count} deferred frame(s) resolved.");
