@@ -122,4 +122,19 @@ public class ParseErrorMessageTests
         var errors = SDSLParser.Parse("params P { bool A; }\nfloat PW;").Errors;
         Assert.StartsWith("SDSL0001", errors[0].Message);
     }
+
+    [Theory]
+    [InlineData("shader S { void F() { int b = 1 } };", "SDSL0033", "}")]
+    [InlineData("shader S { void F() { G(a; } };", "SDSL0018", ";")]
+    [InlineData("shader S { void F() { for (int i = 0; i < 3; i++ { } } };", "SDSL0018", "{")]
+    [InlineData("shader S { void F() { float a[3] = { 1, 2 3 }; } };", "SDSL0001", "3")]
+    [InlineData("shader S { float2 F() { return float2(1, 2, 3); } };", "SDSL0005", "3")]
+    [InlineData("shader S { void F() { float2 v = float2(1, 2, 3); } };", "SDSL0005", "3")]
+    [InlineData("shader S { float4 Shade(float4 a); };", "SDSL0040", ";")]
+    public void CommonMistakesKeepSpecificParseErrors(string code, string errorCode, string token)
+    {
+        var error = SDSLParser.Parse(code).Errors[0];
+        Assert.StartsWith(errorCode, error.Message);
+        Assert.EndsWith($": {token}", error.ToString());
+    }
 }

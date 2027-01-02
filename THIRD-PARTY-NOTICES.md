@@ -18,6 +18,7 @@ Stride uses the following open-source products.
 * [MurmurHash](https://github.com/darrenkopp/murmurhash-net) (Apache License 2.0)
 * [NativePath](https://github.com/sinkingsugar/NativePath) (MIT License)
 * [OpenVR SDK](https://github.com/ValveSoftware/openvr) (BSD-3-Clause)
+* [Parlot](https://github.com/sebastienros/parlot) (BSD-3-Clause)
 * [Recast & Detour](https://github.com/recastnavigation/recastnavigation) (zlib License)
 * [SDL2](https://www.libsdl.org/) (zlib License)
 * [SharpDX](http://sharpdx.org/) (MIT License)

@@ -291,12 +291,10 @@ public partial class SpirvBuilder
             switch (genericParameterType)
             {
                 case ScalarType or VectorType:
-                    var scanner = new Scanner(textValue);
-                    ParseResult pr = new ParseResult();
                     var localContext = new SpirvContext();
                     var table = new SymbolTable(localContext, null!);
                     // The value is compiled on its own: a name in it, such as a parameter key, has nothing to refer to
-                    if (!ExpressionParser.Expression(ref scanner, pr, out var expression)
+                    if (!SDSLParser.TryParseExpression(textValue, out var expression)
                         || NameFinder.HasName(expression)
                         || !expression.TryCompileConstantValue(table, localContext, out _, genericParameterType)
                         || table.Errors.Count > 0)

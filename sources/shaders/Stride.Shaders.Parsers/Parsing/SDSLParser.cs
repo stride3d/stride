@@ -1,19 +1,27 @@
-using Stride.Shaders.Parsing.SDSL;
+using System.Diagnostics.CodeAnalysis;
+using Stride.Shaders.Parsing.Parlot;
 using Stride.Shaders.Parsing.SDSL.AST;
-using Stride.Shaders.Parsing.SDSL.PreProcessing;
 
 namespace Stride.Shaders.Parsing;
 
 /// <summary>
-/// Wrapper class for both grammar and code preprocessor
+/// Entry point for parsing SDSL and SDFX shader files.
 /// </summary>
 public static class SDSLParser
 {
     /// <summary>Parses a shader file.</summary>
     /// <param name="isEffectFile">Whether the code is an .sdfx file, where <c>shader</c> can declare an effect (see <see cref="SDFX.AST.ShaderEffect.ShaderKeyword"/>).</param>
     public static ParseResult Parse(string code, bool isEffectFile = false)
-    {
-        var c = new CommentProcessedCode(code);
-        return Grammar.Match<CommentProcessedCode, ShaderFileParser, ShaderFile>(c, new ShaderFileParser { IsEffectFile = isEffectFile });
-    }
+#if !PARLOT_REGEN
+        => ParlotGeneratedSDSLParser.Parse(code, isEffectFile);
+#else
+        => throw new NotSupportedException("Parlot parser is excluded during ParlotRegen builds.");
+#endif
+
+    internal static bool TryParseExpression(string text, [MaybeNullWhen(false)] out Expression expression)
+#if !PARLOT_REGEN
+        => ParlotGeneratedSDSLParser.TryParseExpression(text, out expression);
+#else
+        => throw new NotSupportedException("Parlot parser is excluded during ParlotRegen builds.");
+#endif
 }
