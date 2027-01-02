@@ -33,6 +33,8 @@ on:
         value: ${{ jobs.detect.outputs.ios-tests }}
       android:
         value: ${{ jobs.detect.outputs.android }}
+      maui:
+        value: ${{ jobs.detect.outputs.maui }}
       full:
         value: ${{ jobs.detect.outputs.full }}
       editor:
@@ -58,6 +60,7 @@ jobs:
       ios: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.ios || 'true' }}
       ios-tests: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.ios-tests || 'true' }}
       android: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.android || 'true' }}
+      maui: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.maui || 'true' }}
       full: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.full || 'true' }}
       editor: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.editor || 'true' }}
       gamestudio-wpf: ${{ steps.comments.outputs.comment_only == 'true' && 'false' || steps.filter.outputs.gamestudio-wpf || 'true' }}
@@ -311,6 +314,27 @@ jobs:
               - '.github/workflows/test-android-game.yml'
               - '.github/actions/effect-cache/**'
               - '.github/actions/lfs-pull/**'
+              - '.github/actions/stride-checkout/**'
+              - '.github/actions/stride-workload/**'
+              - '.github/actions/unpublished-packages/**'
+            # The MAUI views, their sample, and the engine projects whose API they use. A push to master builds them on any change
+            maui:
+              - 'sources/plugins/Embedding/**'
+              - 'sources/engine/Stride.Engine/**'
+              - 'sources/engine/Stride.Games/**'
+              - 'sources/engine/Stride.Graphics/**'
+              - 'sources/engine/Stride.Input/**'
+              - 'sources/engine/Stride.Rendering/**'
+              - 'sources/core/Stride.Core/**'
+              - 'sources/core/Stride.Core.Mathematics/**'
+              - 'sources/shaders/Stride.Shaders/**'
+              - 'sources/sdk/**'
+              - 'sources/Directory.*'
+              - 'global.json'
+              - 'nuget.config'
+              - '.github/workflows/build-maui.yml'
+              - '.github/actions/lfs-pull/**'
+              - '.github/actions/runner-folders/**'
               - '.github/actions/stride-checkout/**'
               - '.github/actions/stride-workload/**'
               - '.github/actions/unpublished-packages/**'

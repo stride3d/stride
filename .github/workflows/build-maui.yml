@@ -1,0 +1,64 @@
+name: Build MAUI Embedding
+
+on:
+  workflow_dispatch:
+    inputs:
+      build-type:
+        description: Build Configuration
+        default: Debug
+        type: choice
+        options:
+          - Debug
+          - Release
+  workflow_call:
+    inputs:
+      build-type:
+        default: Debug
+        type: string
+
+concurrency:
+  group: build-maui-${{ github.event.pull_request.number || github.sha }}-${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }}
+  cancel-in-progress: true
+
+jobs:
+  #
+  # Build Stride.Maui and its sample, which are not in Stride.slnx because they need the maui workload
+  #
+  MAUI-Embedding:
+    name: MAUI Embedding (${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }})
+    # Windows: the projects always target Windows too, which the maui workload only supports there
+    runs-on: windows-2025-vs2026
+    steps:
+      # Bootstrap .github so the local composite action below is resolvable pre-checkout.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+      - uses: ./.github/actions/stride-checkout
+        with:
+          ref: ${{ github.ref }}
+          exclude: samples
+      - uses: ./.github/actions/runner-folders
+      - uses: ./.github/actions/unpublished-packages
+      - name: Install MAUI Workload
+        uses: ./.github/actions/stride-workload
+        with:
+          workloads: maui
+      - name: Build (Windows, Android)
+        run: |
+          dotnet build sources\plugins\Embedding\Stride.Maui.slnx `
+            -nr:false `
+            -v:m -p:WarningLevel=0 `
+            -p:Configuration=${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }} `
+            -p:StridePlatforms=Android `
+            -p:StrideSkipUnitTests=true `
+            -p:StrideSkipAutoPack=true
+      # Only the library: an iOS app needs a Mac to build
+      - name: Build (iOS)
+        run: |
+          dotnet build sources\plugins\Embedding\Stride.Maui\Stride.Maui.csproj `
+            -nr:false `
+            -v:m -p:WarningLevel=0 `
+            -p:Configuration=${{ github.event.inputs.build-type || inputs.build-type || 'Debug' }} `
+            -p:StridePlatforms=iOS `
+            -p:StrideSkipUnitTests=true `
+            -p:StrideSkipAutoPack=true
